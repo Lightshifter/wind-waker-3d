@@ -132,11 +132,12 @@ bool localTap(int x, int y) {
 #include "gamepad.inc"
 #else
 // Wind Waker Great Sea nautical navy, warm parchment & antique gold palette.
-constexpr u16 navyDeep = col(0x0d1f2d), navyMid = col(0x163347), navyLight = col(0x234c66), navyEdge = col(0x08131c);
-constexpr u16 parchBase = col(0xead8b1), parchLight = col(0xf4e8cb), parchMid = col(0xdec899), parchDark = col(0xc5ac7b), parchEdge = col(0xa28656);
-constexpr u16 goldBright = col(0xffda5c), goldMid = col(0xdfac3b), goldDeep = col(0x9a6d1f);
-constexpr u16 tealBright = col(0x3ba8b8), tealMid = col(0x1f7f94), tealDeep = col(0x124f61), tealInk = col(0x0e4a63);
-constexpr u16 inkDark = col(0x3b2312), inkMuted = col(0x75593e), cream = col(0xfff8e7), slateMuted = col(0x887d6b), coral = col(0xd95436);
+constexpr u16 navyDeep = col(0x0b1c29), navyMid = col(0x163347), navyLight = col(0x285470), navyEdge = col(0x071119);
+constexpr u16 parchBase = col(0xe5d0a2), parchLight = col(0xf6ecd3), parchMid = col(0xd0b580), parchDark = col(0xab8e5a), parchEdge = col(0x7a5e34);
+constexpr u16 goldBright = col(0xffd94a), goldMid = col(0xd9a12b), goldDeep = col(0x8a5b10);
+constexpr u16 tealBright = col(0x3cb3c4), tealMid = col(0x1a758a), tealDeep = col(0x0f4959), tealInk = col(0x0b4359);
+constexpr u16 selFill = col(0x14657a), selInner = col(0x1e839c);
+constexpr u16 inkDark = col(0x2e1a0c), inkMuted = col(0x634930), cream = col(0xfff9ea), slateMuted = col(0x786d5b), coral = col(0xd95436);
 
 u16 bgCache[320 * 240];
 bool bgReady = false;
@@ -149,9 +150,9 @@ u16 parchmentPixel(int x, int y) {
     int fiber = ((x + y * 3) & 7) == 0 ? -2 : 0;
     int edge = (x < 10 || x >= 310 || y < 38 || y >= 212) ? -6 : 0;
     int delta = grain + fiber + edge;
-    int r = std::clamp(0xea + delta, 0, 255);
-    int g = std::clamp(0xd8 + delta, 0, 255);
-    int b = std::clamp(0xb1 + delta * 3 / 4, 0, 255);
+    int r = std::clamp(0xe5 + delta, 0, 255);
+    int g = std::clamp(0xd0 + delta, 0, 255);
+    int b = std::clamp(0xa2 + delta * 3 / 4, 0, 255);
     return col((unsigned(r) << 16) | (unsigned(g) << 8) | unsigned(b));
 }
 
@@ -345,19 +346,20 @@ void inventory(const touch::State &s) {
     for (int i = 0; i < 3; i++) {
         int x = 10 + i * 102, y = 38;
         bool inviting = frame.slot >= 0;
-        pill(x, y + 1, 96, 32, parchDark, 5);
-        card(x, y, 96, 32, navyMid, inviting ? goldBright : goldMid, 5);
+        pill(x, y + 1, 96, 32, parchEdge, 5);
         if (inviting) {
-            hline(x + 4, y + 1, 88, goldBright);
-            hline(x + 4, y + 30, 88, goldBright);
+            pill(x, y, 96, 32, navyDeep, 5);
+            pill(x + 1, y + 1, 94, 30, goldBright, 4);
+            pill(x + 3, y + 3, 90, 26, selFill, 3);
         } else {
+            card(x, y, 96, 32, navyMid, goldMid, 5);
             hline(x + 4, y + 1, 88, navyLight);
         }
         int bw = i == 2 ? 44 : 24;
-        card(x + 5, y + 5, bw, 22, cream, goldMid, 5);
+        card(x + 5, y + 5, bw, 22, cream, inviting ? goldDeep : goldMid, 5);
         text(x + 5 + bw / 2, y + 16, keys[i], navyDeep, i != 2, bw - 4);
         int wellX = x + (i == 2 ? 56 : 48), wellW = i == 2 ? 34 : 42;
-        card(wellX, y + 3, wellW, 26, navyDeep, navyLight, 4);
+        card(wellX, y + 4, wellW, 24, navyDeep, inviting ? goldMid : navyLight, 4);
         int b = s.buttons[i];
         int cx = wellX + wellW / 2;
         if (s.playing && b >= 0 && b < 21 && s.slots[b] != 255)
@@ -377,22 +379,26 @@ void inventory(const touch::State &s) {
         }
         bool sel = has && i == frame.slot;
         if (!has) {
-            card(sx, sy, 38, 31, col(0xd7c090), col(0xc0a776), 4);
+            card(sx, sy, 38, 31, col(0xc4a975), col(0x9e8352), 4);
             // Subtle empty-slot diamond pip.
-            pixel(sx + 19, sy + 14, col(0xb19765));
-            hline(sx + 18, sy + 15, 3, col(0xb19765));
-            pixel(sx + 19, sy + 16, col(0xb19765));
+            pixel(sx + 19, sy + 14, col(0x957b4c));
+            hline(sx + 18, sy + 15, 3, col(0x957b4c));
+            pixel(sx + 19, sy + 16, col(0x957b4c));
             continue;
         }
         if (sel) {
-            pill(sx, sy, 38, 31, goldDeep, 4);
+            // Unmistakable high-contrast deep sea-teal well with bold navy + gold double frame.
+            pill(sx, sy, 38, 31, navyDeep, 4);
             pill(sx + 1, sy + 1, 36, 29, goldBright, 3);
-            pill(sx + 2, sy + 2, 34, 27, col(0xfff4ca), 2);
+            pill(sx + 3, sy + 3, 32, 25, selFill, 2);
+            hline(sx + 5, sy + 3, 28, selInner);
         } else if (eqIdx >= 0) {
-            pill(sx, sy, 38, 31, goldMid, 4);
-            pill(sx + 1, sy + 1, 36, 29, goldBright, 3);
-            pill(sx + 2, sy + 2, 34, 27, col(0xf7e8ba), 2);
+            pill(sx, sy + 1, 38, 31, parchDark, 4);
+            pill(sx, sy, 38, 31, goldDeep, 4);
+            pill(sx + 1, sy + 1, 36, 29, goldMid, 3);
+            pill(sx + 2, sy + 2, 34, 27, col(0xf8e7ad), 2);
         } else {
+            pill(sx, sy + 1, 38, 31, parchDark, 4);
             card(sx, sy, 38, 31, parchLight, parchEdge, 4);
         }
         sprite(i, sx + 19, sy + 15, 26);
@@ -407,13 +413,21 @@ void inventory(const touch::State &s) {
             text(sx + 27, sy + 24, n, cream, 0, 19);
         }
     }
-    // Bottom action strip: contextual nameplate + Songs button.
-    card(10, 186, 194, 25, parchLight, parchDark, 4);
-    const char *prompt = frame.until > svcGetSystemTick() ? frame.tip
-                         : frame.slot >= 0                ? "Tap X, Y or ZL/ZR"
-                         : s.playing                      ? "Tap an item to equip"
-                                                          : "No game loaded";
-    text(107, 198, prompt, frame.slot >= 0 ? goldDeep : tealInk, 0, 186);
+    // Bottom action strip: high-contrast state prompt + Songs button.
+    bool selMode = frame.slot >= 0;
+    bool hasTip = frame.until > svcGetSystemTick();
+    if (selMode) {
+        pill(10, 186, 194, 25, navyDeep, 4);
+        pill(11, 187, 192, 23, goldMid, 3);
+        pill(12, 188, 190, 21, selFill, 2);
+    } else {
+        card(10, 186, 194, 25, parchLight, parchEdge, 4);
+    }
+    const char *prompt = hasTip    ? frame.tip
+                         : selMode ? "Tap X, Y or ZL/ZR"
+                         : s.playing ? "Tap an item to equip"
+                                     : "No game loaded";
+    text(107, 198, prompt, selMode ? cream : hasTip ? goldDeep : inkDark, 0, 186);
     button(210, 186, 100, "   Songs", false, 25);
     musicNote(234, 194, goldBright);
 }
@@ -464,7 +478,7 @@ void chart(const touch::State &s) {
     char buf[24] = "Pick a sector";
     if (a >= 0 && a < 49)
         std::snprintf(buf, sizeof buf, "Sector %c%d", 'A' + a / 7, 1 + a % 7);
-    card(14, 134, 116, 24, parchLight, goldMid, 4);
+    card(14, 134, 116, 24, parchLight, parchEdge, 4);
     text(72, 146, buf, tealInk, 0, 108);
     button(14, 168, 116, "My Location", false, 26);
 }
@@ -503,7 +517,7 @@ void options() {
         const auto o = option(frame, frame.menu, i);
         const int y = optRowY(frame.menu, i);
         const int cy = y + rh / 2;
-        card(12, y, 296, rh, parchLight, parchDark, 4);
+        card(12, y, 296, rh, parchLight, parchEdge, 4);
         textLeft(22, cy, o.label, o.usable ? inkDark : inkMuted, 0, 134);
         if (o.level >= 0) {
             char number[16];
@@ -524,8 +538,8 @@ void options() {
             text(valueAt, cy, o.value, pillFg, 0, 90);
         }
         if (o.usable) {
-            text(valueAt - stepAway, cy, "<", tealInk, 1);
-            text(valueAt + stepAway, cy, ">", tealInk, 1);
+            text(valueAt - stepAway, cy, "<", navyMid, 1);
+            text(valueAt + stepAway, cy, ">", navyMid, 1);
         }
     }
     if (frame.menu == Graphics) {
