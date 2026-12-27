@@ -131,23 +131,105 @@ bool localTap(int x, int y) {
 #ifdef WW_GAMEPAD_HD
 #include "gamepad.inc"
 #else
+// Wind Waker Great Sea nautical navy, warm parchment & antique gold palette.
+constexpr u16 navyDeep = col(0x0d1f2d), navyMid = col(0x163347), navyLight = col(0x234c66), navyEdge = col(0x08131c);
+constexpr u16 parchBase = col(0xead8b1), parchLight = col(0xf4e8cb), parchMid = col(0xdec899), parchDark = col(0xc5ac7b), parchEdge = col(0xa28656);
+constexpr u16 goldBright = col(0xffda5c), goldMid = col(0xdfac3b), goldDeep = col(0x9a6d1f);
+constexpr u16 tealBright = col(0x3ba8b8), tealMid = col(0x1f7f94), tealDeep = col(0x124f61), tealInk = col(0x0e4a63);
+constexpr u16 inkDark = col(0x3b2312), inkMuted = col(0x75593e), cream = col(0xfff8e7), slateMuted = col(0x887d6b), coral = col(0xd95436);
+
+u16 bgCache[320 * 240];
+bool bgReady = false;
+
+u16 parchmentPixel(int x, int y) {
+    // Subtle deterministic paper grain + soft edge vignette, computed once into bgCache.
+    unsigned h = unsigned(x * 374761393u + y * 668265263u);
+    h = (h ^ (h >> 13)) * 1274126177u;
+    int grain = int((h >> 24) & 7) - 3;
+    int fiber = ((x + y * 3) & 7) == 0 ? -2 : 0;
+    int edge = (x < 10 || x >= 310 || y < 38 || y >= 212) ? -6 : 0;
+    int delta = grain + fiber + edge;
+    int r = std::clamp(0xea + delta, 0, 255);
+    int g = std::clamp(0xd8 + delta, 0, 255);
+    int b = std::clamp(0xb1 + delta * 3 / 4, 0, 255);
+    return col((unsigned(r) << 16) | (unsigned(g) << 8) | unsigned(b));
+}
+
+void hline(int x, int y, int w, u16 c) {
+    if (unsigned(y) >= 240) return;
+    int x0 = std::max(0, x), x1 = std::min(320, x + w);
+    for (int xx = x0; xx < x1; ++xx)
+        scratch[xx * 240 + 239 - y] = c;
+}
+
+void vline(int x, int y, int h, u16 c) {
+    if (unsigned(x) >= 320) return;
+    int y0 = std::max(0, y), y1 = std::min(240, y + h);
+    if (y0 < y1)
+        std::fill_n(scratch + x * 240 + (240 - y1), y1 - y0, c);
+}
+
 void pill(int x, int y, int w, int h, u16 c, int r = 4) {
     for (int j = 0; j < h; j++) {
         int d = std::min(j, h - j - 1);
         int pad = d >= r ? 0 : (r - d) * (r - d) / r;
-        for (int i = pad; i < w - pad; i++)
-            pixel(x + i, y + j, c);
+        hline(x + pad, y + j, w - pad * 2, c);
     }
 }
-void text(int x, int y, const char *str, u16 color = ink, int big = 0, int limit = 300) {
+
+void tabShape(int x, int y, int w, int h, u16 c, int r = 5) {
+    for (int j = 0; j < h; j++) {
+        int pad = j >= r ? 0 : (r - j) * (r - j) / r;
+        hline(x + pad, y + j, w - pad * 2, c);
+    }
+}
+
+void card(int x, int y, int w, int h, u16 fill, u16 border, int r = 4) {
+    pill(x, y, w, h, border, r);
+    pill(x + 1, y + 1, w - 2, h - 2, fill, std::max(1, r - 1));
+}
+
+void ensureBg() {
+    if (bgReady) return;
+    for (int x = 0; x < 320; ++x)
+        for (int y = 0; y < 240; ++y) {
+            u16 c = y < 32 ? navyDeep : y >= 218 ? navyDeep : parchmentPixel(x, y);
+            scratch[x * 240 + 239 - y] = c;
+        }
+    // Top rail sheen + gold rule.
+    hline(0, 0, 320, navyMid);
+    hline(0, 30, 320, goldMid);
+    hline(0, 31, 320, goldDeep);
+    // Subtle ornamental inner frame on the parchment canvas.
+    hline(6, 34, 308, parchDark);
+    hline(6, 214, 308, parchDark);
+    vline(5, 35, 179, parchDark);
+    vline(314, 35, 179, parchDark);
+    // Clean Wind Waker antique-gold corner filigree brackets.
+    auto corner = [](int cx, int cy, int dx, int dy) {
+        for (int i = 0; i < 6; ++i) {
+            pixel(cx + i * dx, cy, goldMid);
+            pixel(cx, cy + i * dy, goldMid);
+        }
+        pixel(cx + dx, cy + dy, goldDeep);
+        pixel(cx + 2 * dx, cy + 2 * dy, goldMid);
+    };
+    corner(5, 34, 1, 1);
+    corner(314, 34, -1, 1);
+    corner(5, 214, 1, -1);
+    corner(314, 214, -1, -1);
+    // Footer top gold divider + bevel.
+    hline(0, 218, 320, goldMid);
+    hline(0, 219, 320, navyLight);
+    std::memcpy(bgCache, scratch, sizeof bgCache);
+    bgReady = true;
+}
+
+void drawGlyphs(int left, int y, int maxRight, const char *str, u16 color, int big) {
     auto font = (const u8 *)(touch_art + 320 * 240 + 68 * 68) + big * 256 * 361;
-    int width = 0;
-    for (auto p = (const u8 *)str; *p; ++p)
-        width += font[*p * 361];
-    int left = x - std::min(width, limit) / 2;
     for (auto p = (const u8 *)str; *p; ++p) {
         auto g = font + *p * 361;
-        if (left + g[0] > x + limit / 2 + 1)
+        if (left + g[0] > maxRight)
             break;
         for (int j = 0; j < 20; j++)
             for (int i = 0; i < 18; i++) {
@@ -163,260 +245,391 @@ void text(int x, int y, const char *str, u16 color = ink, int big = 0, int limit
         left += g[0];
     }
 }
+
+void text(int x, int y, const char *str, u16 color = inkDark, int big = 0, int limit = 300) {
+    auto font = (const u8 *)(touch_art + 320 * 240 + 68 * 68) + big * 256 * 361;
+    int width = 0;
+    for (auto p = (const u8 *)str; *p; ++p)
+        width += font[*p * 361];
+    int left = x - std::min(width, limit) / 2;
+    drawGlyphs(left, y, x + limit / 2 + 1, str, color, big);
+}
+
+void textLeft(int left, int y, const char *str, u16 color = inkDark, int big = 0, int limit = 300) {
+    drawGlyphs(left, y, left + limit, str, color, big);
+}
+
 void sprite(int n, int x, int y, int size = 32) {
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
-            u16 c = n == 22 ? touch_art[76800 + j * 68 + i] : frame.game.icons[n][j * 32 / size * 32 + i * 32 / size];
+            u16 c = n == 22 ? touch_art[76800 + (j * 68 / size) * 68 + (i * 68 / size)]
+                            : frame.game.icons[n][(j * 32 / size) * 32 + (i * 32 / size)];
             if (c)
                 pixel(x + i - size / 2, y + j - size / 2, c);
         }
 }
-void button(int x, int y, int w, const char *s, bool on = false) {
-    pill(x, y + 2, w, 28, col(0xa88658));
-    pill(x, y, w, 28, white);
-    pill(x + 1, y + 1, w - 2, 26, on ? gold : col(0x72cee6));
-    pill(x + 3, y + 2, w - 6, 10, on ? col(0xffe890) : col(0x9ee3f1));
-    text(x + w / 2, y + 14, s, on ? ink : blue, 0, w - 4);
+
+void button(int x, int y, int w, const char *s, bool on = false, int h = 26, bool subtle = false) {
+    pill(x, y + 1, w, h, subtle ? navyEdge : parchEdge, 5);
+    u16 border = subtle ? navyLight : on ? goldDeep : tealDeep;
+    u16 fill = subtle ? navyMid : on ? goldMid : tealMid;
+    u16 sheen = subtle ? navyLight : on ? goldBright : tealBright;
+    u16 fg = on ? inkDark : cream;
+    pill(x, y, w, h, border, 5);
+    pill(x + 1, y + 1, w - 2, h - 2, fill, 4);
+    hline(x + 4, y + 1, w - 8, sheen);
+    text(x + w / 2, y + h / 2, s, fg, 0, w - 8);
 }
-const char *names[] = {"Telescope", "Sail",      "Wind Waker", "Grappling Hook",    "Spoils Bag", "Boomerang", "Deku Leaf",
-                       "Tingle",   "Picto Box", "Iron Boots",  "Magic Armor", "Bait",     "Bow",       "Bombs",
-                       "Bottle",   "Bottle",    "Bottle", "Bottle",   "Charts",   "Hookshot",     "Skull Hammer"};
+
+void sectionBanner(int x, int y, int w, const char *title, u16 titleColor = cream) {
+    pill(x, y, w, 20, goldMid, 4);
+    pill(x + 1, y + 1, w - 2, 18, navyMid, 3);
+    hline(x + 4, y + 1, w - 8, navyLight);
+    text(x + w / 2, y + 10, title, titleColor, 0, w - 10);
+}
+
+void musicNote(int x, int y, u16 c) {
+    // Crisp 7x9 eighth note icon for the Songs button.
+    pill(x, y + 5, 4, 3, c, 1);
+    vline(x + 3, y, 7, c);
+    hline(x + 4, y, 3, c);
+    hline(x + 4, y + 1, 3, c);
+    pixel(x + 6, y + 2, c);
+}
+
+const char *names[] = {"Telescope", "Sail",      "Wind Waker", "Grappling Hook", "Spoils Bag", "Boomerang", "Deku Leaf",
+                       "Tingle",    "Picto Box", "Iron Boots", "Magic Armor",    "Bait Bag",   "Hero's Bow", "Bombs",
+                       "Bottle",    "Bottle",    "Bottle",     "Bottle",         "Delivery Bag", "Hookshot", "Skull Hammer"};
+
 void notes(const touch::State &s) {
     const char *titles[] = {"Wind's Requiem", "Ballad of Gales", "Command Melody",
-                            "Earth God's Lyric",    "Wind God's Aria",       "Song of Passing"};
+                            "Earth God's Lyric", "Wind God's Aria", "Song of Passing"};
     const auto &seq = s.pattern;
     for (int i = 0; i < 6; i++) {
         constexpr int order[] = {0, 1, 2, 5, 3, 4};
-        int n = order[i], x = 86 + i % 2 * 148, y = 47 + i / 2 * 52;
-        text(x, y, s.songs[n] ? titles[n] : "Not learned");
-        pill(x - 71, y + 10, 142, 29, col(0xe1d2a9));
+        int n = order[i];
+        int x = 12 + (i % 2) * 152, y = 40 + (i / 2) * 47;
+        card(x, y, 144, 42, parchLight, parchEdge, 4);
+        tabShape(x + 1, y + 1, 142, 15, s.songs[n] ? navyMid : slateMuted, 3);
+        text(x + 72, y + 8, s.songs[n] ? titles[n] : "Not learned", cream, 0, 136);
+        pill(x + 5, y + 19, 134, 19, parchMid, 3);
         if (!s.songs[n]) {
-            text(x, y + 24, "-");
+            text(x + 72, y + 28, "-", inkMuted);
             continue;
         }
-        int at = x - (int(std::strlen(seq[n])) - 1) * 11;
-        for (auto p = seq[n]; *p; p++, at += 22) {
-            for (int k = -10; k <= 10; k++)
-                for (int l = -10; l <= 10; l++) {
+        int len = int(std::strlen(seq[n]));
+        int at = x + 72 - (len - 1) * 10;
+        for (auto p = seq[n]; *p; p++, at += 20) {
+            for (int k = -8; k <= 8; k++)
+                for (int l = -8; l <= 8; l++) {
                     int d = std::abs(k) + std::abs(l);
-                    if (d <= 10)
-                        pixel(at + k, y + 24 + l, d == 10 ? white : d == 9 ? ink : gold);
+                    if (d <= 8)
+                        pixel(at + k, y + 28 + l, d == 8 ? goldDeep : d == 7 ? cream : goldBright);
                 }
-            int cx = at + (*p == 'L' ? -5 : *p == 'R' ? 5 : 0), cy = y + 24 + (*p == 'U' ? -5 : *p == 'D' ? 5 : 0);
-            pill(cx - 3, cy - 3, 7, 7, ink, 3);
+            int cx = at + (*p == 'L' ? -4 : *p == 'R' ? 4 : 0);
+            int cy = y + 28 + (*p == 'U' ? -4 : *p == 'D' ? 4 : 0);
+            pill(cx - 2, cy - 2, 5, 5, navyDeep, 2);
         }
     }
-    button(84, 197, 152, "Back to inventory");
+    button(84, 186, 152, "Back to Inventory", false, 25);
 }
+
 void inventory(const touch::State &s) {
     if (frame.songs) {
         notes(s);
         return;
     }
-    const char *keys[] = {"X", "Y", "ZL / ZR"};
+    const char *keys[] = {"X", "Y", "ZL/ZR"};
+    const char *shortKeys[] = {"X", "Y", "Z"};
+    // Top equipped-item bar (3 clean Wind Waker nautical slots).
     for (int i = 0; i < 3; i++) {
-        int x = 14 + i * 99;
-        pill(x, 38, 94, 34, frame.slot >= 0 ? gold : col(0x727569));
-        pill(x + 2, 40, 90, 30, col(0xa9aa9b));
-        pill(x + 5, 43, i == 2 ? 48 : 25, 24, white, 10);
-        text(x + (i == 2 ? 29 : 17), 55, keys[i], ink, i != 2);
+        int x = 10 + i * 102, y = 38;
+        bool inviting = frame.slot >= 0;
+        pill(x, y + 1, 96, 32, parchDark, 5);
+        card(x, y, 96, 32, navyMid, inviting ? goldBright : goldMid, 5);
+        if (inviting) {
+            hline(x + 4, y + 1, 88, goldBright);
+            hline(x + 4, y + 30, 88, goldBright);
+        } else {
+            hline(x + 4, y + 1, 88, navyLight);
+        }
+        int bw = i == 2 ? 44 : 24;
+        card(x + 5, y + 5, bw, 22, cream, goldMid, 5);
+        text(x + 5 + bw / 2, y + 16, keys[i], navyDeep, i != 2, bw - 4);
+        int wellX = x + (i == 2 ? 56 : 48), wellW = i == 2 ? 34 : 42;
+        card(wellX, y + 3, wellW, 26, navyDeep, navyLight, 4);
         int b = s.buttons[i];
+        int cx = wellX + wellW / 2;
         if (s.playing && b >= 0 && b < 21 && s.slots[b] != 255)
-            sprite(b, x + 68, 55);
+            sprite(b, cx, y + 16, 24);
         else
-            text(x + 68, 55, "-");
+            text(cx, y + 16, "-", col(0x5d7d92));
     }
-    // Continuous folded bands, with a separate halo for assigned items.
-    for (int y = 77; y < 190; ++y) {
-        int shift = std::abs(y - 133) * 2 / 5;
-        for (int x = 12; x < 308; ++x) {
-            int u = x - shift;
-            if (u < 6 || x + shift > 313)
-                continue;
-            if (u < 84 || (u > 93 && u < 139) || u > 148)
-                pixel(x, y, col(0xcecfc1));
-            else if (u < 88 || u > 143)
-                pixel(x, y, col(0xdfd3ad));
-        }
-    }
+    // Recessed 7x3 item grid tray.
+    card(10, 75, 300, 107, parchMid, parchEdge, 5);
     for (int i = 0; i < 21; i++) {
-        int x = 34 + (i % 7) * 42, y = 95 + i / 7 * 38;
+        int sx = 15 + (i % 7) * 42, sy = 78 + (i / 7) * 34;
         bool has = s.playing && s.slots[i] != 255;
-        if (has && (i == s.buttons[0] || i == s.buttons[1] || i == s.buttons[2] || i == frame.slot)) {
-            for (int a = -18; a <= 18; a++)
-                for (int b = -18; b <= 18; b++) {
-                    int r = a * a + b * b;
-                    if (r < 330)
-                        pixel(x + a, y + b,
-                              i == frame.slot ? gold
-                              : r < 190       ? col(0xffec68)
-                              : r < 260       ? col(0xf8e78a)
-                                              : col(0xe5df9f));
-                }
-        }
+        int eqIdx = -1;
         if (has) {
-            sprite(i, x, y);
-            if (i == 12 || i == 13) {
-                char n[8];
-                std::snprintf(n, sizeof n, "%d", i == 12 ? s.arrows : s.bombs);
-                pill(x - 1, y + 4, 20, 14, blue);
-                text(x + 9, y + 11, n, white);
-            }
-        } else
-            pill(x - 1, y - 1, 3, 3, col(0xaba999), 1);
+            for (int k = 0; k < 3; ++k)
+                if (s.buttons[k] == i) eqIdx = k;
+        }
+        bool sel = has && i == frame.slot;
+        if (!has) {
+            card(sx, sy, 38, 31, col(0xd7c090), col(0xc0a776), 4);
+            // Subtle empty-slot diamond pip.
+            pixel(sx + 19, sy + 14, col(0xb19765));
+            hline(sx + 18, sy + 15, 3, col(0xb19765));
+            pixel(sx + 19, sy + 16, col(0xb19765));
+            continue;
+        }
+        if (sel) {
+            pill(sx, sy, 38, 31, goldDeep, 4);
+            pill(sx + 1, sy + 1, 36, 29, goldBright, 3);
+            pill(sx + 2, sy + 2, 34, 27, col(0xfff4ca), 2);
+        } else if (eqIdx >= 0) {
+            pill(sx, sy, 38, 31, goldMid, 4);
+            pill(sx + 1, sy + 1, 36, 29, goldBright, 3);
+            pill(sx + 2, sy + 2, 34, 27, col(0xf7e8ba), 2);
+        } else {
+            card(sx, sy, 38, 31, parchLight, parchEdge, 4);
+        }
+        sprite(i, sx + 19, sy + 15, 26);
+        if (eqIdx >= 0) {
+            pill(sx + 1, sy + 1, 13, 13, navyDeep, 3);
+            text(sx + 7, sy + 8, shortKeys[eqIdx], goldBright, 0, 12);
+        }
+        if (i == 12 || i == 13) {
+            char n[8];
+            std::snprintf(n, sizeof n, "%d", i == 12 ? s.arrows : s.bombs);
+            pill(sx + 17, sy + 18, 20, 12, navyDeep, 3);
+            text(sx + 27, sy + 24, n, cream, 0, 19);
+        }
     }
-    sprite(21, 26, 210, 24);
-    char money[12];
-    std::snprintf(money, sizeof money, "%04d", s.playing ? s.rupees : 0);
-    text(61, 210, money, ink, 1);
-    button(210, 196, 96, "Songs");
-    text(146, 210,
-         frame.until > svcGetSystemTick() ? frame.tip
-         : frame.slot >= 0                ? names[frame.slot]
-         : s.playing                      ? "Tap an item"
-                                          : "No game loaded",
-         blue, 0, 122);
+    // Bottom action strip: contextual nameplate + Songs button.
+    card(10, 186, 194, 25, parchLight, parchDark, 4);
+    const char *prompt = frame.until > svcGetSystemTick() ? frame.tip
+                         : frame.slot >= 0                ? "Tap X, Y or ZL/ZR"
+                         : s.playing                      ? "Tap an item to equip"
+                                                          : "No game loaded";
+    text(107, 198, prompt, frame.slot >= 0 ? goldDeep : tealInk, 0, 186);
+    button(210, 186, 100, "   Songs", false, 25);
+    musicNote(234, 194, goldBright);
 }
+
 void chart(const touch::State &s) {
     int a = frame.sector >= 0 ? frame.sector : s.playing && s.sea ? s.room - 1 : -1;
-    pill(139, 42, 168, 168, col(0xb39863));
-    pill(141, 44, 164, 164, col(0xefdba5));
+    // Ornate nautical map frame on the right.
+    pill(138, 39, 171, 171, navyMid, 5);
+    pill(140, 41, 167, 167, goldMid, 4);
+    pill(142, 43, 163, 163, parchLight, 3);
     if (s.floor) {
-        const u16 colors[] = {col(0xefdba5), col(0xcab782), col(0x947344), col(0xde5030)};
+        const u16 colors[] = {parchLight, col(0xcbb686), col(0x8c6d42), coral};
         for (int y = 0; y < 154; y++)
             for (int x = 0; x < 154; x++)
-                pixel(146 + x, 49 + y, colors[s.rooms[y * 154 + x]]);
-        text(75, 54, "Dungeon", ink, 1);
+                pixel(146 + x, 47 + y, colors[s.rooms[y * 154 + x]]);
+        sectionBanner(12, 40, 120, "Dungeon");
         char f[32];
         std::snprintf(f, sizeof f, s.floor < 128 ? "B%d" : "%dF", s.floor < 128 ? 128 - s.floor : s.floor - 127);
-        button(15, 75, 33, "-");
-        button(52, 75, 46, f, true);
-        button(102, 75, 33, "+");
-        button(16, 114, 117, "Current floor");
-        text(75, 161, s.map ? "Map found" : "No map");
-        text(75, 183, s.compass ? "Compass found" : "No compass");
-        text(160, 219, !std::strcmp(s.stage, "M_NewD2") ? "Dragon Roost Cavern" : tour::label(s.stage, s.room));
+        button(14, 68, 32, "-", false, 26);
+        button(50, 68, 44, f, true, 26);
+        button(98, 68, 32, "+", false, 26);
+        button(14, 104, 116, "Current Floor", false, 26);
+        auto badge = [](int y, bool ok, const char *yesTxt, const char *noTxt) {
+            card(14, y, 116, 24, ok ? parchLight : parchMid, ok ? goldMid : parchDark, 4);
+            pill(21, y + 8, 8, 8, ok ? goldMid : slateMuted, 4);
+            textLeft(34, y + 12, ok ? yesTxt : noTxt, ok ? inkDark : inkMuted, 0, 92);
+        };
+        badge(142, s.map, "Map Found", "No Map");
+        badge(172, s.compass, "Compass Found", "No Compass");
         return;
     }
     for (int i = 0; i < 49; i++) {
-        int x = 143 + i % 7 * 23, y = 46 + i / 7 * 23;
+        int x = 143 + (i % 7) * 23, y = 44 + (i / 7) * 23;
         bool known = s.playing && s.known[i];
-        pill(x, y, 22, 22, i == a ? gold : known ? col(0x8bced5) : col(0xd4bf90), 1);
+        bool active = i == a;
+        u16 cellBg = active ? goldBright : known ? col(0x5eaeb9) : col(0xd9c496);
+        pill(x, y, 22, 22, active ? goldDeep : col(0xb79f70), 2);
+        pill(x + 1, y + 1, 20, 20, cellBg, 1);
         if (known) {
-            pill(x + 6, y + 7, 10, 8, col(0x557561));
-            pill(x + 10, y + 5, 6, 6, col(0x719342));
+            if (!active) hline(x + 2, y + 2, 18, col(0x7ac3cc));
+            pill(x + 5, y + 7, 10, 8, col(0x4b7459), 2);
+            pill(x + 9, y + 5, 7, 6, col(0x6e9a45), 2);
         }
     }
-    navigator(143, 46);
-    text(75, 55, "Great Sea", ink, 1);
-    sprite(22, 75, 105, 68);
+    navigator(143, 44);
+    sectionBanner(12, 40, 120, "Great Sea");
+    sprite(22, 72, 97, 56);
     char buf[24] = "Pick a sector";
     if (a >= 0 && a < 49)
         std::snprintf(buf, sizeof buf, "Sector %c%d", 'A' + a / 7, 1 + a % 7);
-    text(74, 156, buf, blue, 1);
-    button(15, 177, 116, "My location");
-    text(160, 219,
-         a >= 0 && a < 49
-             ? (s.playing && (s.known[a] || (s.sea && s.room == a + 1)) ? (a == 43 ? "Outset Island" : tour::label("sea", a + 1))
-                                                                        : "Unexplored sector")
-         : s.playing ? tour::label(s.stage, s.room)
-                     : "No game loaded");
+    card(14, 134, 116, 24, parchLight, goldMid, 4);
+    text(72, 146, buf, tealInk, 0, 108);
+    button(14, 168, 116, "My Location", false, 26);
 }
-constexpr int valueAt = 232, stepAway = 62;
+
+constexpr int valueAt = 229, stepAway = 60;
+int optRowH(int menu) { return optionCount(menu) > 4 ? 23 : 27; }
+int optPitch(int menu) { return optionCount(menu) > 4 ? 25 : 30; }
+int optRowY(int menu, int line) { return (optionCount(menu) > 4 ? 63 : 66) + line * optPitch(menu); }
+int optRowOf(int menu, int y) {
+    const int top = optionCount(menu) > 4 ? 63 : 66;
+    const int pitch = optPitch(menu);
+    if (y < top) return -1;
+    const int line = (y - top) / pitch;
+    return line < optionCount(menu) ? line : -1;
+}
+
 void options() {
-    text(160, 52, frame.until > svcGetSystemTick() ? frame.tip : menuNames[frame.menu], ink, 1);
+    bool hasTip = frame.until > svcGetSystemTick();
+    sectionBanner(12, 38, 296, hasTip ? frame.tip : menuNames[frame.menu], hasTip ? goldBright : cream);
     if (frame.menu == Home) {
-        for (int i = 0; i < 3; i++)
-            button(65, 74 + i * 42, 190, menuNames[i + 1]);
-        button(112, 200, 96, "Terminal");
+        const char *subtitles[] = {"Aspect ratio, HD, blur & FPS", "Audio output & volume levels", "Target lock & camera axes"};
+        for (int i = 0; i < 3; i++) {
+            int y = 66 + i * 39;
+            pill(24, y + 1, 272, 33, parchDark, 5);
+            card(24, y, 272, 33, parchLight, goldMid, 5);
+            pill(25, y + 1, 6, 31, tealMid, 2);
+            textLeft(40, y + 11, menuNames[i + 1], inkDark, 1, 210);
+            textLeft(40, y + 24, subtitles[i], inkMuted, 0, 220);
+            text(280, y + 16, ">", tealInk, 1);
+        }
+        button(102, 187, 116, "Terminal", false, 24, true);
         return;
     }
+    const int rh = optRowH(frame.menu);
     for (int i = 0; i < optionCount(frame.menu); i++) {
         const auto o = option(frame, frame.menu, i);
-        const int y = lineAt(frame.menu, i);
-        pill(19, y - 11, 282, 23, col(0xded0aa));
-        text(90, y, o.label, ink, 0, 132);
+        const int y = optRowY(frame.menu, i);
+        const int cy = y + rh / 2;
+        card(12, y, 296, rh, parchLight, parchDark, 4);
+        textLeft(22, cy, o.label, o.usable ? inkDark : inkMuted, 0, 134);
         if (o.level >= 0) {
             char number[16];
             std::snprintf(number, sizeof number, "%d", o.level);
-            pill(valueAt - 42, y - 7, 84, 14, col(0xb39863));
-            if (o.level)
-                pill(valueAt - 42, y - 7, 84 * o.level / settings::kFull, 14, gold);
-            text(valueAt, y, number);
-        } else
-            text(valueAt, y, o.value, blue, 0, 96);
+            pill(valueAt - 44, cy - 7, 88, 14, navyMid, 4);
+            if (o.level) {
+                int fw = std::max(6, 86 * o.level / settings::kFull);
+                pill(valueAt - 43, cy - 6, fw, 12, goldMid, 3);
+                hline(valueAt - 41, cy - 5, std::max(0, fw - 4), goldBright);
+            }
+            text(valueAt, cy, number, o.level >= settings::kFull / 2 ? inkDark : cream, 0, 32);
+        } else {
+            bool isOn = !std::strcmp(o.value, "On") || !std::strcmp(o.value, "Yes");
+            bool isOff = !std::strcmp(o.value, "Off") || !std::strcmp(o.value, "No");
+            u16 pillBg = !o.usable ? parchMid : isOn ? tealMid : isOff ? slateMuted : navyMid;
+            u16 pillFg = !o.usable ? inkMuted : isOn || isOff ? cream : goldBright;
+            pill(valueAt - 48, cy - 8, 96, 16, pillBg, 4);
+            text(valueAt, cy, o.value, pillFg, 0, 90);
+        }
         if (o.usable) {
-            text(valueAt - stepAway, y, "<", ink, 1);
-            text(valueAt + stepAway, y, ">", ink, 1);
+            text(valueAt - stepAway, cy, "<", tealInk, 1);
+            text(valueAt + stepAway, cy, ">", tealInk, 1);
         }
     }
-    button(frame.menu == Graphics ? 40 : 105, 200, 110, "Back");
-    if (frame.menu == Graphics)
-        button(170, 200, 110, "Screenshot");
+    if (frame.menu == Graphics) {
+        button(32, 188, 118, "Back", false, 24);
+        button(170, 188, 118, "Screenshot", false, 24, true);
+    } else {
+        button(102, 188, 116, "Back", false, 24);
+    }
 }
+
+void drawFooter(const touch::State &s) {
+    const int maxRight = frame.fps >= 0 ? 250 : 312;
+    if (frame.tab == 0) {
+        if (frame.songs) {
+            textLeft(12, 229, "Wind Waker Melodies", cream, 0, maxRight - 14);
+        } else {
+            sprite(21, 17, 229, 18);
+            char money[12];
+            std::snprintf(money, sizeof money, "%04d", s.playing ? s.rupees : 0);
+            textLeft(29, 229, money, goldBright, 1, 50);
+            vline(78, 222, 14, goldDeep);
+            const char *info = frame.slot >= 0 ? names[frame.slot]
+                             : s.playing       ? "Inventory"
+                                               : "No game loaded";
+            textLeft(86, 229, info, cream, 0, maxRight - 88);
+        }
+    } else if (frame.tab == 1) {
+        const char *loc = "No game loaded";
+        if (localMap(frame)) {
+            loc = !std::strcmp(s.stage, "M_NewD2") ? "Dragon Roost Cavern" : tour::label(s.stage, s.room);
+        } else if (s.floor) {
+            loc = !std::strcmp(s.stage, "M_NewD2") ? "Dragon Roost Cavern" : tour::label(s.stage, s.room);
+        } else {
+            int a = frame.sector >= 0 ? frame.sector : s.playing && s.sea ? s.room - 1 : -1;
+            loc = a >= 0 && a < 49
+                      ? (s.playing && (s.known[a] || (s.sea && s.room == a + 1))
+                             ? (a == 43 ? "Outset Island" : tour::label("sea", a + 1))
+                             : "Unexplored sector")
+                  : s.playing ? tour::label(s.stage, s.room)
+                              : "No game loaded";
+        }
+        textLeft(12, 229, loc, cream, 0, maxRight - 14);
+    } else {
+        const char *sub = frame.menu == Home ? "Wind Waker 3D" : menuNames[frame.menu];
+        textLeft(12, 229, sub, col(0x9fb8c8), 0, maxRight - 14);
+    }
+    if (frame.fps >= 0) {
+        char rate[16];
+        rateText(rate);
+        card(256, 221, 58, 16, navyMid, tealMid, 4);
+        text(285, 229, rate, goldBright, 0, 54);
+    }
+}
+
 void draw() {
     auto &s = frame.game;
-    for (int x = 0; x < 320; x++)
-        for (int y = 0; y < 240; y++) {
-            int src = 34 + y * 206 / 240;
-            pixel(x, y, y < 7 + (x * 13 % 5) / 2 ? col(0x345664) : touch_art[src * 320 + x]);
-        }
+    ensureBg();
+    std::memcpy(scratch, bgCache, sizeof scratch);
     const char *tabs[] = {"ITEMS", "MAP", "OPTIONS"};
     for (int i = 0; i < 3; i++) {
-        // Each cloth tab has its own position, bevel and shadow.
         bool selected = i == frame.tab;
-        constexpr int centers[]{60, 160, 260};
-        int x = centers[i], y = selected ? 16 : 11;
-        int half = 46 + (selected ? 1 : -1);
-        for (int u = -half; u <= half; ++u) {
-            int h = (selected ? 34 : 26) + std::abs(u) / 26;
-            int tx = 55 + i * 105 + u * 43 / half;
-            for (int v = 0; v < h + 3; v++) {
-                int d = std::min(half - std::abs(u), h - v - 1);
-                u16 c = touch_art[(v * 24 / h) * 320 + tx];
-                if (d < 0)
-                    c = d == -1 ? col(0x907e60) : col(0xd0c4a1);
-                else if (d == 0)
-                    c = white;
-                else if (d == 1)
-                    c = touch_art[24 * 320 + tx];
-                else if (d == 2)
-                    c = touch_art[25 * 320 + tx];
-                pixel(x + u, v, c);
-            }
+        int x = 6 + i * 104, w = 100;
+        if (selected) {
+            tabShape(x, 3, w, 29, goldMid, 5);
+            tabShape(x + 1, 4, w - 2, 28, parchBase, 4);
+            tabShape(x + 1, 4, w - 2, 11, parchLight, 4);
+            hline(x + 5, 4, w - 10, goldBright);
+            hline(x + 4, 5, w - 8, goldBright);
+            text(x + w / 2, 18, tabs[i], inkDark, 1, w - 8);
+        } else {
+            tabShape(x, 6, w, 24, navyLight, 4);
+            tabShape(x + 1, 7, w - 2, 23, navyMid, 3);
+            text(x + w / 2, 18, tabs[i], col(0xc8d8e2), 1, w - 8);
         }
-        for (int u = -1; u <= 1; u++)
-            for (int v = -1; v <= 1; v++)
-                text(x + u, y + v, tabs[i], i == 0 ? blue : i == 1 ? col(0x9d580b) : col(0x347523), 1);
-        text(x, y, tabs[i], white, 1);
     }
     if (frame.tab == 0)
         inventory(s);
     else if (localMap(frame)) {
+        // Ornate frame around the 128x128 live minimap at (149, 68).
+        pill(minimap::left - 6, minimap::top - 6, minimap::side + 12, minimap::side + 12, navyMid, 5);
+        pill(minimap::left - 4, minimap::top - 4, minimap::side + 8, minimap::side + 8, goldMid, 4);
+        pill(minimap::left - 2, minimap::top - 2, minimap::side + 4, minimap::side + 4, parchDark, 2);
         localTerrain();
-        text(68, 61, "Local map", ink, 1);
-        sprite(22, 68, 101, 52);
-        button(15, 132, 105, frame.local.zoom ? "Zoom out" : "Zoom in");
-        button(15, 180, 105, s.floor ? "Floors" : "Charts");
+        sectionBanner(14, 40, 110, "Local Map");
+        sprite(22, 69, 95, 50);
+        button(14, 132, 110, frame.local.zoom ? "Zoom Out" : "Zoom In", false, 26);
+        button(14, 174, 110, s.floor ? "Floors" : "Sea Chart", false, 26);
     } else if (frame.tab == 1)
         chart(s);
     else
         options();
-    if (frame.fps >= 0) {
-        char rate[16];
-        rateText(rate);
-        text(160, 233, rate);
-    }
+    drawFooter(s);
     present();
 }
+
 void tip(const char *msg) {
     std::snprintf(ui.tip, sizeof ui.tip, "%s", msg);
     ui.until = inSeconds(2);
 }
+
 void tap(int x, int y) {
     auto &s = ui.game;
-    if (y < 34) {
-        ui.tab = x < 110 ? 0 : x < 210 ? 1 : 2;
+    if (y < 32) {
+        ui.tab = x < 108 ? 0 : x < 212 ? 1 : 2;
         ui.chartView = false;
         ui.menu = Home;
         ui.songs = false;
@@ -425,21 +638,22 @@ void tap(int x, int y) {
         ui.until = 0;
         return;
     }
+    if (y >= 218) return;
     if (ui.tab == 2) {
         if (ui.menu == Home) {
-            if (y >= 67 && y < 193 && x >= 65 && x < 255)
-                ui.menu = Graphics + (y - 67) / 42, ui.until = 0;
-            else if (y >= 197 && x >= 112 && x < 208)
+            if (y >= 64 && y < 181 && x >= 24 && x < 296)
+                ui.menu = Graphics + (y - 64) / 39, ui.until = 0;
+            else if (y >= 185 && x >= 100 && x < 220)
                 ui.dev = true;
-        } else if (y >= 197) {
-            if (ui.menu == Graphics && x >= 160) {
+        } else if (y >= 186) {
+            if (ui.menu == Graphics && x >= 165) {
                 savePicture();
                 tip(std::strstr(gNotice, "Saved:") ? "Screenshot saved" : "Screenshot failed");
-            } else if (ui.menu == Graphics || (x >= 105 && x < 215))
+            } else if ((ui.menu == Graphics && x < 155) || (ui.menu != Graphics && x >= 100 && x < 220))
                 ui.menu = Home, ui.until = 0;
-        } else if (const int line = lineOf(ui.menu, y); line >= 0 && x >= 150) {
+        } else if (const int line = optRowOf(ui.menu, y); line >= 0 && x >= 156) {
             const bool bar = option(ui, ui.menu, line).level >= 0 && std::abs(x - valueAt) <= 46;
-            const int level = std::clamp((x - valueAt + 42) * settings::kFull + 42, 0, settings::kFull * 84) / 84;
+            const int level = std::clamp((x - valueAt + 44) * settings::kFull + 44, 0, settings::kFull * 88) / 88;
             ui.until = 0;
             if (const char *notice = choose(ui, ui.menu, line, x < valueAt ? -1 : 1, bar ? level : -1))
                 tip(notice);
@@ -447,30 +661,33 @@ void tap(int x, int y) {
     } else if (ui.tab == 1) {
         if (localTap(x, y)) return;
         if (s.floor) {
-            if (y >= 74 && y < 106 && x < 137)
-                ui.floor = std::clamp(s.floor + (x < 50 ? -1 : x > 100 ? 1 : 0), s.lo, s.hi);
-            if (y >= 112 && y <= 146 && x < 137)
+            if (y >= 66 && y < 98 && x >= 12 && x < 134)
+                ui.floor = std::clamp(s.floor + (x < 48 ? -1 : x > 96 ? 1 : 0), s.lo, s.hi);
+            if (y >= 102 && y <= 134 && x >= 12 && x < 134)
                 ui.floor = 0;
-        } else if (x >= 143 && x < 304 && y >= 46 && y < 207)
-            ui.sector = (y - 46) / 23 * 7 + (x - 143) / 23;
-        else if (x < 137 && y >= 175 && y < 210)
+        } else if (x >= 143 && x < 304 && y >= 44 && y < 205)
+            ui.sector = (y - 44) / 23 * 7 + (x - 143) / 23;
+        else if (x >= 12 && x < 134 && y >= 166 && y < 198)
             ui.sector = -1;
     } else if (ui.songs) {
-        if (y >= 194)
+        if (y >= 184)
             ui.songs = false;
-    } else if (y >= 194 && x >= 208) {
+    } else if (y >= 184 && x >= 208) {
         ui.songs = true;
         ui.slot = -1;
-    } else if (y >= 77 && y < 191 && x >= 13 && x < 307) {
-        int i = (y - 77) / 38 * 7 + (x - 13) / 42;
+    } else if (y >= 76 && y < 182 && x >= 13 && x < 307) {
+        int colIdx = std::clamp((x - 13) / 42, 0, 6);
+        int rowIdx = std::clamp((y - 76) / 34, 0, 2);
+        int i = rowIdx * 7 + colIdx;
         ui.until = 0;
         ui.slot = s.playing && s.slots[i] != 255 && ui.slot != i ? i : -1;
         if (ui.slot == 4 || ui.slot == 11 || ui.slot == 18) {
             ui.slot = -1;
             tip("Bag: press START");
         }
-    } else if (y >= 36 && y < 75 && ui.slot >= 0 && x >= 14 && x < 311) {
-        tip(touch::equip(ui.slot, (x - 14) / 99) ? "Equipped" : "Not now");
+    } else if (y >= 36 && y < 73 && ui.slot >= 0 && x >= 10 && x < 310) {
+        int btn = std::clamp((x - 10) / 102, 0, 2);
+        tip(touch::equip(ui.slot, btn) ? "Equipped" : "Not now");
         ui.slot = -1;
     }
 }
@@ -480,7 +697,8 @@ u16 mapTexel(int x, int y, unsigned pigment) {
     const auto* paper = reinterpret_cast<const u16*>(data(Dungeon));
     const unsigned base = paper[(minimap::left+x)*240 + 239-minimap::top-y];
 #else
-    const unsigned base = touch_art[(34 + (minimap::top+y)*206/240)*320 + minimap::left+x];
+    ensureBg();
+    const unsigned base = bgCache[(minimap::left + x) * 240 + 239 - (minimap::top + y)];
 #endif
     if (!pigment) return u16(base);
     const bool water = pigment == minimap::seaWash;
