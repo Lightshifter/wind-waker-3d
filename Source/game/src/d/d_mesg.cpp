@@ -26,6 +26,10 @@
 #include "m_Do/m_Do_audio.h"
 #include "m_Do/m_Do_controller_pad.h"
 #include "stdio.h"
+#include "string.h"
+#include "JSystem/JKernel/JKRArchive.h"
+#include "dolphin/dvd/dvd.h"
+#include "port/log.hpp"
 
 JMessage::TResourceContainer* dMesg_gpResourceContainer;
 dMesg_tControl* dMesg_gpControl;
@@ -2198,6 +2202,139 @@ void dMesg_finalize() {
     delete dMesg_gpRenderingProcessor;
 }
 
+static char dMesg_lower(char c) {
+    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+}
+
+static bool dMesg_sameName(const char* a, const char* b) {
+    while (*a != '\0' && dMesg_lower(*a) == dMesg_lower(*b)) {
+        a++;
+        b++;
+    }
+    return dMesg_lower(*a) == dMesg_lower(*b);
+}
+
+static bool dMesg_isBmg(JKRArchive* arc, void* data) {
+    return data != NULL && arc->getResSize(data) >= 32 && memcmp(data, "MESGbmg1", 8) == 0;
+}
+
+// Prefer the stock lookup. Modified archives may use another directory type or filename.
+void* dMesg_getMessageResource(JKRArchive* arc, const char* name, bool secondary, bool diagnose) {
+    void* resource = JKRGetResource('ROOT', name, arc);
+    if (resource != NULL) {
+        return resource;
+    }
+
+    char path[40];
+    if (secondary) {
+        strcpy(path, "/res/Msg/bmgresh.arc");
+    } else {
+#if VERSION == VERSION_PAL
+        sprintf(path, "/res/Msg/data%d/bmgres.arc", dComIfGs_getPalLanguage());
+#else
+        strcpy(path, "/res/Msg/bmgres.arc");
+#endif
+    }
+
+    if (arc == NULL) {
+        if (diagnose) {
+            DVDFileInfo file;
+            if (DVDOpen(path, &file)) {
+                alignas(32) u8 bytes[32] = {};
+                const u32 count = file.length < 16 ? file.length : 16;
+                const s32 got = count != 0 ? DVDReadPrio(&file, bytes, 32, 0, 2) : 0;
+                char hex[16 * 3 + 1] = {};
+                if (got > 0) {
+                    const u32 n = (u32)got < count ? (u32)got : count;
+                    for (u32 i = 0; i < n; i++) {
+                        snprintf(hex + i * 3, 4, "%02X ", (unsigned int)bytes[i]);
+                    }
+                }
+                port::log("messages: %s not mounted (needed %s): size %lu bytes, read %ld, first bytes: %s\n",
+                          path, name, (unsigned long)file.length, (long)got, hex);
+                DVDClose(&file);
+            } else {
+                port::log("messages: %s not mounted (needed %s): file could not be opened\n", path, name);
+            }
+            port::flushLog();
+        }
+        return NULL;
+    }
+
+    const char* found = name;
+    const char* how = "filename";
+    resource = JKRGetResource(0, name, arc);
+    if (resource != NULL) {
+        JKRArchive::SDIFileEntry* entry = arc->findPtrResource(resource);
+        if (entry == NULL || entry->isDirectory() || !dMesg_isBmg(arc, resource)) {
+            resource = NULL;
+        }
+    }
+
+    if (resource == NULL) {
+        // Exact case-insensitive name, then any .bmg, then a file with a BMG header.
+        for (int pass = 0; pass < 3 && resource == NULL; pass++) {
+            for (u32 i = 0; i < arc->countFile(); i++) {
+                JKRArchive::SDIFileEntry* entry = &arc->mFiles[i];
+                if (entry->isDirectory() || entry->getSize() < 32) {
+                    continue;
+                }
+                const char* entryName = arc->mStringTable + entry->getNameOffset();
+                const size_t len = strlen(entryName);
+                const bool bmg = len >= 4 && dMesg_sameName(entryName + len - 4, ".bmg");
+                if ((pass == 0 && !dMesg_sameName(entryName, name)) || (pass == 1 && !bmg)) {
+                    continue;
+                }
+                void* candidate = arc->fetchResource(entry, NULL);
+                if (dMesg_isBmg(arc, candidate)) {
+                    resource = candidate;
+                    found = entryName;
+                    how = pass == 0 ? "case-insensitive filename" : pass == 1 ? "BMG extension" : "BMG header";
+                    break;
+                }
+            }
+        }
+    }
+
+    if (diagnose) {
+        if (resource != NULL) {
+            JKRArchive::SDIFileEntry* entry = arc->findPtrResource(resource);
+            port::log("messages: fallback for %s in %s: using \"%.80s\" (%s), entry %ld, name offset %lu\n",
+                      name, path, found[0] != '\0' ? found : "<empty>", how,
+                      entry != NULL ? (long)(entry - arc->mFiles) : -1L,
+                      entry != NULL ? (unsigned long)entry->getNameOffset() : 0UL);
+        } else {
+            char nodes[10 * 5 + 1] = {};
+            char files[10 * 34 + 1] = {};
+            size_t nodeLen = 0;
+            size_t fileLen = 0;
+            for (u32 i = 0; i < arc->mArcInfoBlock->num_nodes && i < 10; i++) {
+                const u32 type = arc->mNodes[i].type;
+                for (int j = 0; j < 4; j++) {
+                    const u8 c = (type >> (24 - j * 8)) & 0xFF;
+                    nodes[nodeLen++] = c >= 32 && c < 127 ? (char)c : '?';
+                }
+                nodes[nodeLen++] = ' ';
+            }
+            for (u32 i = 0; i < arc->countFile() && i < 10; i++) {
+                const JKRArchive::SDIFileEntry* entry = &arc->mFiles[i];
+                const int n = snprintf(files + fileLen, 34, "%.30s%s%s",
+                                       arc->mStringTable + entry->getNameOffset(),
+                                       entry->isDirectory() ? "/" : "", ", ");
+                if (n > 0) {
+                    fileLen += (size_t)n < 33 ? (size_t)n : 33;
+                }
+            }
+            port::log("messages: no BMG for %s in %s: %lu nodes [%s], %lu entries\n",
+                      name, path, (unsigned long)arc->countDirectory(), nodes,
+                      (unsigned long)arc->countFile());
+            port::log("messages: first entries in %s: %s\n", path, files);
+            port::flushLog();
+        }
+    }
+    return resource;
+}
+
 /* 801E5C8C-801E5E14       .text dMesg_parse__Fv */
 #if VERSION > VERSION_JPN
 int dMesg_parse() {
@@ -2207,10 +2344,10 @@ bool dMesg_parse() {
 #if VERSION > VERSION_JPN
     headerFlag = false;
 #endif
-    header = JKRGetResource('ROOT', "zel_00.bmg", dComIfGp_getMsgDtArchive());
+    header = dMesg_getMessageResource(dComIfGp_getMsgDtArchive(), "zel_00.bmg", false, true);
     JUT_ASSERT(VERSION_SELECT(2701, 2732, 2956, 3070), header != NULL);
 #if VERSION > VERSION_JPN
-    header2 = JKRGetResource('ROOT', "zel_01.bmg", dComIfGp_getMsgDt2Archive());
+    header2 = dMesg_getMessageResource(dComIfGp_getMsgDt2Archive(), "zel_01.bmg", true, true);
     JUT_ASSERT(VERSION_SELECT(2961, 2961, 2961, 3075), header2 != NULL);
 #endif
     oParse = new JMessage::TParse(dMesg_gpResourceContainer);

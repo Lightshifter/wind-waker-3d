@@ -98,9 +98,9 @@ constexpr Position itemAt(int slot) { return {slot, 37 + 41 * (slot % 7), 95 + 3
 constexpr int slotOf(int x, int y) { return x < 17 || x >= 304 || y < 76 || y >= 190 ? -1 : (y - 76) / 38 * 7 + (x - 17) / 41; }
 constexpr int hotkey[] = {1, 0, 2};
 constexpr int bags[] = {24, 36, 48};
-const char *titles[] = {"Catalejo",    "Vela",      "Batuta",         "Garra",    "Bolsa de trofeos", "Bumer\341n", "Hoja deku",
-                        "Tinglevisor", "C\341mara", "Botas de plomo", "Armadura", "Bolsa de cebos",   "Arco",       "Bombas",
-                        "Frasco",      "Frasco",    "Frasco",         "Frasco",   "Saco de cartero",  "Gancho",     "Martillo"};
+const char *titles[] = {"Telescope",    "Sail",      "Wind Waker",         "Grappling Hook",    "Spoils Bag", "Boomerang", "Deku Leaf",
+                        "Tingle Tuner", "Picto Box", "Iron Boots", "Magic Armor", "Bait Bag",   "Bow",       "Bombs",
+                        "Bottle",      "Bottle",    "Bottle",         "Bottle",   "Delivery Bag",  "Hookshot",     "Skull Hammer"};
 int itemRegion(int slot, int id) {
     if (slot >= 14 && slot <= 17) {
         constexpr int bottle[] = {0, 5, 6, 7, 9, 8, 1, 3, 4, 2};
@@ -174,7 +174,7 @@ void inventory() {
             item(slot, x, y, 38);
         }
         if (empty)
-            writeLabel(160, 144, "Bolsa vac\355a");
+            writeLabel(160, 144, "Empty bag");
     } else {
         for (int slot = 0; slot < 21; slot++) {
             const auto p = itemAt(slot);
@@ -190,28 +190,28 @@ void inventory() {
     if (frame.until > svcGetSystemTick())
         std::snprintf(hint, sizeof hint, "%s", frame.tip);
     else if (frame.slot >= 0)
-        std::snprintf(hint, sizeof hint, "%s:  elige Y, X o Z", frame.slot < 21 ? titles[frame.slot] : "Objeto");
+        std::snprintf(hint, sizeof hint, "%s:  choose Y, X or Z", frame.slot < 21 ? titles[frame.slot] : "Item");
     if (*hint)
         writeLabel(192, 213, hint, ink, 212);
     else if (frame.bag >= 0)
-        buttonAt(258, 213, Small0, "Volver");
+        buttonAt(258, 213, Small0, "Back");
     else {
-        buttonAt(172, 213, Small0, "Melod\355as");
-        buttonAt(258, 213, Small0, "Equipo");
+        buttonAt(172, 213, Small0, "Songs");
+        buttonAt(258, 213, Small0, "Equipment");
     }
     if (frame.drag && frame.slot >= 0)
         item(frame.slot, frame.dragX, frame.dragY, 42, true);
 }
 void notes() {
     page(Music);
-    constexpr const char *names[] = {"Melod\355a del Viento",    "Melod\355a del Tornado", "Melod\355a de la Voluntad",
-                                     "Esp\355ritu de la Tierra", "Esp\355ritu del Viento", "Melod\355a del Transcurrir"};
+    constexpr const char *names[] = {"Wind's Requiem",    "Ballad of Gales", "Command Melody",
+                                     "Earth God's Lyric", "Wind God's Aria", "Song of Passing"};
     constexpr int order[] = {0, 1, 2, 5, 3, 4};
     auto &g = frame.game;
     for (int i = 0; i < 6; i++) {
         int n = order[i], x = 87 + i % 2 * 146, y = 72 + i / 2 * 52;
         if (!g.playing || !g.songs[n]) {
-            writeLabel(x, y - 21, "Sin aprender", col(0x967b47));
+            writeLabel(x, y - 21, "Not learned", col(0x967b47));
             stamp(Divider, x, y, 54, 85);
             continue;
         }
@@ -225,12 +225,12 @@ void notes() {
                 stamp(Note0 + int(dir - directions), at, y);
         }
     }
-    buttonAt(160, 211, Wide0, "Volver");
+    buttonAt(160, 211, Wide0, "Back");
 }
 void gear() {
     const auto &g = frame.game;
     page(Paper);
-    writeLabel(160, 52, "Equipo", ink, 160, col(0xfff3ce), 22);
+    writeLabel(160, 52, "Equipment", ink, 160, col(0xfff3ce), 22);
     stamp(Divider, 79, 52);
     stamp(Divider, 241, 52);
     int sword = g.gear[0], shield = g.gear[1];
@@ -268,7 +268,7 @@ void gear() {
         std::snprintf(b, sizeof b, "%d / %d", g.rupees, g.wallet);
         writeLabel(267, 166, b, ink, 63);
     }
-    buttonAt(160, 208, Wide0, "Volver");
+    buttonAt(160, 208, Wide0, "Back");
 }
 int dungeonId(const char *stage) {
     constexpr const char *ids[] = {"majroom", "M_NewD2", "kindan", "Siren", "M_Dai", "kaze"};
@@ -281,8 +281,8 @@ int floorTop(const touch::State &s, int chosen) { return std::max(s.lo, std::min
 void dungeon() {
     page(Dungeon);
     const auto &g = frame.game;
-    constexpr const char *names[] = {"Isla del Diablo",     "Cueva del Drag\363n", "Bosque Prohibido",
-                                     "Torre de los Dioses", "Templo de la Tierra", "Templo del Viento"};
+    constexpr const char *names[] = {"Forsaken Fortress",     "Dragon Roost Cavern", "Forbidden Woods",
+                                     "Tower of the Gods", "Earth Temple", "Wind Temple"};
     int index = dungeonId(g.stage);
     stamp(RoomTitle, 68, 52);
     writeLabel(68, 52, index < 0 ? tour::label(g.stage, g.room) : names[index], ink, 90);
@@ -291,9 +291,9 @@ void dungeon() {
         int f = top - j, y = 82 + (5 - rows) * 12 + j * 24;
         char name[9];
         if (f == 128)
-            std::snprintf(name, sizeof name, "PB");
+            std::snprintf(name, sizeof name, "1F");
         else
-            std::snprintf(name, sizeof name, f < 128 ? "S%d" : "P%d", std::abs(f - 128));
+            std::snprintf(name, sizeof name, f < 128 ? "B%d" : "%dF", std::abs(f - 128));
         stamp(Line, 68, y, 0, 98);
         buttonAt(68, y, Floor0, name, f == g.floor);
         if (f == g.current)
@@ -347,7 +347,7 @@ void dungeon() {
     if (n)
         stamp(You, minimap::left + std::clamp(project(cx / n), 9, minimap::side-10), minimap::top + project(cy / n), 18);
     if (!g.map && !visible)
-        writeLabel(213, 134, "Sin explorar", ink, 142);
+        writeLabel(213, 134, "Unexplored", ink, 142);
 }
 void sea() {
     page(Sea);
@@ -359,7 +359,7 @@ void sea() {
     if (visited)
         stamp(Place0 + at, 72, 49);
     else
-        writeLabel(72, 49, at >= 0 ? "Sin explorar" : "Gran Mar", ink, 88);
+        writeLabel(72, 49, at >= 0 ? "Unexplored" : "Great Sea", ink, 88);
     constexpr int island[] = {0, 3, 10, 12, 19, 22, 25, 39, 40, 43, 44};
     for (int i = 0; i < 49; i++) {
         int x = 148 + i % 7 * 23, y = 49 + i / 7 * 23;
@@ -377,7 +377,7 @@ void sea() {
     if (g.playing && g.charts) {
         const auto &t = g.treasure[frame.chart % g.charts];
         char title[32];
-        std::snprintf(title, sizeof title, t.type ? "Tesoro %d" : "Trifuerza %d", t.type ? t.number - 8 : t.number);
+        std::snprintf(title, sizeof title, t.type ? "Treasure %d" : "Triforce %d", t.type ? t.number - 8 : t.number);
         stamp(BlueBanner, 72, 76);
         writeLabel(72, 76, title, blue, 92, white);
         if (g.charts > 1) {
@@ -394,25 +394,25 @@ void sea() {
             stamp(t.complete ? Done : Target, 72 + std::clamp(t.x, -28, 28), 149 + std::clamp(t.y, -28, 28));
         } else {
             if (t.decoded)
-                buttonAt(72, 145, Small0, "Abrir");
+                buttonAt(72, 145, Small0, "Open");
             else
-                writeLabel(72, 145, "Por descifrar", ink, 90);
+                writeLabel(72, 145, "Not deciphered", ink, 90);
         }
     } else {
         stamp(Scroll, 72, 96);
-        writeLabel(72, 125, "Cartas", ink, 80);
-        writeLabel(72, 141, "del tesoro", ink, 80);
-        writeLabel(72, 164, "Sin cartas", blue, 80);
+        writeLabel(72, 125, "Treasure", ink, 80);
+        writeLabel(72, 141, "Charts", ink, 80);
+        writeLabel(72, 164, "No charts", blue, 80);
     }
     stamp(Rose, 72, 205);
     stamp(Wind0 + (g.wind & 7), 72, 205);
-    writeLabel(38, 205, "O");
+    writeLabel(38, 205, "W");
     writeLabel(106, 205, "E");
     stamp(Scroll, 147, 216, 21);
     number(167, 216, g.playing ? g.charts : 0);
     stamp(Chest, 191, 216);
     number(211, 216, g.playing ? g.recovered : 0);
-    buttonAt(258, 216, Small0, "Mi isla");
+    buttonAt(258, 216, Small0, "My island");
 }
 // The ragged bar, full from the left up to a level.
 void meter(int x, int y, int level) {
@@ -457,10 +457,10 @@ void options() {
         }
     }
     if (frame.menu == Graphics) {
-        buttonAt(93, 213, Wide0, "Volver");
-        buttonAt(227, 213, Wide0, "Captura");
+        buttonAt(93, 213, Wide0, "Back");
+        buttonAt(227, 213, Wide0, "Screenshot");
     } else
-        buttonAt(160, 213, Wide0, "Volver");
+        buttonAt(160, 213, Wide0, "Back");
 }
 void liveMap() {
     const auto& g = frame.game;
@@ -483,28 +483,28 @@ void liveMap() {
     if (g.sea && g.room >= 1 && g.room <= 49)
         stamp(Place0 + g.room - 1, 68, 52);
     else
-        writeLabel(68, 52, "Mapa local", ink, 93);
+        writeLabel(68, 52, "Local map", ink, 93);
     if (g.sea) {
         stamp(Rose, 68, 100);
         stamp(Wind0 + (g.wind & 7), 68, 100);
-        writeLabel(34, 100, "O");
+        writeLabel(34, 100, "W");
         writeLabel(102, 100, "E");
     } else {
         stamp(Link, 68, 88);
         if (g.current && g.floor) {
             char floor[16];
             const int f = g.current - 128;
-            if (f) std::snprintf(floor, sizeof floor, f < 0 ? "S%d" : "P%d", std::abs(f));
-            else std::strcpy(floor, "PB");
+            if (f) std::snprintf(floor, sizeof floor, f < 0 ? "B%d" : "%dF", std::abs(f));
+            else std::strcpy(floor, "1F");
             writeLabel(68, 114, floor);
         } else {
             char label[24];
-            std::snprintf(label, sizeof label, "Sala %d", g.room + 1);
+            std::snprintf(label, sizeof label, "Room %d", g.room + 1);
             writeLabel(68, 114, label);
         }
     }
-    buttonAt(68, 149, Small0, frame.local.zoom ? "Alejar" : "Acercar");
-    buttonAt(68, 193, Small0, g.floor ? "Plantas" : "Cartas");
+    buttonAt(68, 149, Small0, frame.local.zoom ? "Zoom out" : "Zoom in");
+    buttonAt(68, 193, Small0, g.floor ? "Floors" : "Charts");
 }
 // On a local map the rate sits below the frame on unmodified page texels.
 // A new reading must not redraw all 76,800 pixels or block the game thread.
@@ -565,9 +565,9 @@ void assign(int x) {
     int b = hotkey[(x - 10) / 100];
     if (touch::equip(ui.slot, b)) {
         cancel();
-        tip("Equipado");
+        tip("Equipped");
     } else
-        tip("Ahora no");
+        tip("Not now");
 }
 void tap(int x, int y) {
     auto &s = ui.game;
@@ -589,7 +589,7 @@ void tap(int x, int y) {
         } else if (y >= 196) {
             if (ui.menu == Graphics && x >= 160) {
                 savePicture();
-                tip(std::strstr(gNotice, "Saved:") ? "Captura guardada" : "Error de captura");
+                tip(std::strstr(gNotice, "Saved:") ? "Screenshot saved" : "Screenshot failed");
             } else if (ui.menu == Graphics || (x >= 98 && x < 222))
                 ui.menu = Home, ui.until = 0;
         } else if (const int line = lineOf(ui.menu, y); line >= 0 && x >= 150) {

@@ -2,7 +2,7 @@
 // options of Twilight Princess. The two looks of the lower screen (touch.inc, gamepad.inc) draw them and say what was
 // touched.
 enum Menu { Home, Graphics, Sound, Controls };
-constexpr const char *menuNames[] = {"Opciones", "Pantalla", "Sonido", "Controles"};
+constexpr const char *menuNames[] = {"Options", "Display", "Sound", "Controls"};
 int optionCount(int menu) { return menu == Home ? 0 : menu == Controls || (menu == Graphics && !os::old3ds()) ? 5 : 4; }
 constexpr int mostOptions = 5;
 // The second line of the screen's menu is the HD mode, which an Old 3DS does not have.
@@ -16,24 +16,24 @@ struct Option {
 Option option(const View &v, int menu, int line) {
     const auto &s = settings::now;
     const auto word = [](const char *label, const char *value, bool usable = true) { return Option{label, usable ? value : "-", -1, usable}; };
-    const auto yes = [&](const char *label, bool on) { return word(label, on ? "S\355" : "No"); };
-    const auto way = [&](const char *label, bool mirrored) { return word(label, mirrored ? "Invertida" : "Normal"); };
-    constexpr const char *sounds[] = {"Mono", "Est\351reo", "Envolvente"};
+    const auto yes = [&](const char *label, bool on) { return word(label, on ? "Yes" : "No"); };
+    const auto way = [&](const char *label, bool mirrored) { return word(label, mirrored ? "Inverted" : "Normal"); };
+    constexpr const char *sounds[] = {"Mono", "Stereo", "Surround"};
     switch (optionId(menu, line)) {
-    case Graphics * 8: return word("Formato", s.original ? "Original 4:3" : "Panor\341mica 5:3");
-    case Graphics * 8 + 1: return word("Modo HD", s.hd ? "Activado" : "Desactivado");   // From the next step of the game on
-    case Graphics * 8 + 2: return yes("Desenfoque lejano", s.focus);
-    case Graphics * 8 + 3: return yes("Temblor de c\341mara", s.shake);
-    case Graphics * 8 + 4: return yes("Mostrar FPS", s.rate);
-    case Sound * 8: return word("Salida", sounds[std::clamp(v.game.sound, 0, 2)], v.game.playing);
-    case Sound * 8 + 1: return {"Volumen", "", s.volume, true};
-    case Sound * 8 + 2: return {"M\372sica", "", s.music, true};
-    case Sound * 8 + 3: return {"Efectos", "", s.effects, true};
-    case Controls * 8: return word("Fijar blanco", v.game.toggle ? "Cambiar" : "Mantener", v.game.playing);
-    case Controls * 8 + 1: return way("C\341mara horizontal", s.mirrorX);
-    case Controls * 8 + 2: return way("C\341mara vertical", s.mirrorY);
-    case Controls * 8 + 3: return way("Punter\355a vertical", s.aimMirrorY);
-    case Controls * 8 + 4: return yes(os::old3ds() ? "Punter\355a t\341ctil" : "Apuntar con stick C", s.aimRight);
+    case Graphics * 8: return word("Aspect ratio", s.original ? "Original 4:3" : "Wide 5:3");
+    case Graphics * 8 + 1: return word("HD mode", s.hd ? "On" : "Off");   // From the next step of the game on
+    case Graphics * 8 + 2: return yes("Distance blur", s.focus);
+    case Graphics * 8 + 3: return yes("Camera shake", s.shake);
+    case Graphics * 8 + 4: return yes("Show FPS", s.rate);
+    case Sound * 8: return word("Output", sounds[std::clamp(v.game.sound, 0, 2)], v.game.playing);
+    case Sound * 8 + 1: return {"Volume", "", s.volume, true};
+    case Sound * 8 + 2: return {"Music", "", s.music, true};
+    case Sound * 8 + 3: return {"Effects", "", s.effects, true};
+    case Controls * 8: return word("Target lock", v.game.toggle ? "Toggle" : "Hold", v.game.playing);
+    case Controls * 8 + 1: return way("Camera X-axis", s.mirrorX);
+    case Controls * 8 + 2: return way("Camera Y-axis", s.mirrorY);
+    case Controls * 8 + 3: return way("Aim Y-axis", s.aimMirrorY);
+    case Controls * 8 + 4: return yes(os::old3ds() ? "Touch aiming" : "C-Stick aiming", s.aimRight);
     }
     return {"", "", -1, false};
 }
@@ -43,11 +43,11 @@ const char *choose(const View &v, int menu, int line, int by, int level = -1) {
     auto &s = settings::now;
     const auto &g = v.game;
     if (!option(v, menu, line).usable)
-        return "Carga una partida";
+        return "Load a game first";
     if (menu == Sound && line == 0)
-        return touch::sound((g.sound + by + 3) % 3) ? nullptr : "Ahora no";
+        return touch::sound((g.sound + by + 3) % 3) ? nullptr : "Not now";
     if (menu == Controls && line == 0)
-        return touch::targeting(!g.toggle) ? nullptr : "Ahora no";
+        return touch::targeting(!g.toggle) ? nullptr : "Not now";
     const char *notice = nullptr;
     if (menu == Sound) {
         int &value = line == 1 ? s.volume : line == 2 ? s.music : s.effects;
@@ -61,7 +61,7 @@ const char *choose(const View &v, int menu, int line, int by, int level = -1) {
         if (!begun)
             picture::setShape(shape);
         else if (shape != picture::shape())
-            notice = "Se aplica al reiniciar";
+            notice = "Applies after restart";
     } else {
         bool *graphics[] = {nullptr, &s.hd, &s.focus, &s.shake, &s.rate};
         bool *controls[] = {nullptr, &s.mirrorX, &s.mirrorY, &s.aimMirrorY, &s.aimRight};

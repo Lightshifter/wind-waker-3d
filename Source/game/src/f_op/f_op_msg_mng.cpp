@@ -1,6 +1,8 @@
 #include "d/dolzel.h" // IWYU pragma: keep
 #include "f_op/f_op_msg_mng.h"
 #include "JSystem/JKernel/JKRArchive.h"
+#include "d/d_mesg.h"
+#include "port/log.hpp"
 #include "JSystem/JUtility/JUTDataHeader.h"
 #include "d/d_meter.h"
 #include "f_op/f_op_scene_mng.h"
@@ -1485,10 +1487,10 @@ mesg_header* fopMsgM_msgGet_c::getMesgHeader(u32 i_msgNo) {
 #else
     if (fopMsgM_hyrule_language_check(i_msgNo)) {
         JKRArchive* arc = dComIfGp_getMsgDt2Archive();
-        return (mesg_header*)JKRGetTypeResource('ROOT', "zel_01.bmg", arc);
+        return (mesg_header*)dMesg_getMessageResource(arc, "zel_01.bmg", true, false);
     } else {
         JKRArchive* arc = dComIfGp_getMsgDtArchive();
-        return (mesg_header*)JKRGetTypeResource('ROOT', "zel_00.bmg", arc);
+        return (mesg_header*)dMesg_getMessageResource(arc, "zel_00.bmg", false, false);
     }
 #endif
 }
@@ -1561,10 +1563,10 @@ mesg_header* fopMsgM_itemMsgGet_c::getMesgHeader(u32 i_msgNo) {
 #else
     if (fopMsgM_hyrule_language_check(i_msgNo)) {
         JKRArchive* arc = dComIfGp_getMsgDt2Archive();
-        return (mesg_header*)JKRGetTypeResource('ROOT', "zel_01.bmg", arc);
+        return (mesg_header*)dMesg_getMessageResource(arc, "zel_01.bmg", true, false);
     } else {
         JKRArchive* arc = dComIfGp_getMsgDtArchive();
-        return (mesg_header*)JKRGetTypeResource('ROOT', "zel_00.bmg", arc);
+        return (mesg_header*)dMesg_getMessageResource(arc, "zel_00.bmg", false, false);
     }
 #endif
 }
@@ -5740,11 +5742,89 @@ u8 fopMsgM_itemNum(u8 i_itemNo) {
 }
 
 /* 80035060-800350B8       .text fopMsgM_getColorTable__FUs */
+static u32 fopMsgM_readColorWord(const u8* p) {
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
+}
+
+static bool fopMsgM_isColorTable(const void* data, u32 size) {
+    if (data == NULL || size < 0x2C) {
+        return false;
+    }
+    const u8* p = (const u8*)data;
+    if (memcmp(p, "MGCLbmc1", 8) != 0 || memcmp(p + 0x20, "CLT1", 4) != 0) {
+        return false;
+    }
+    const u32 count = ((u32)p[0x28] << 8) | p[0x29];
+    return 0x0C + count * 4 <= size - 0x20;
+}
+
+static const u8* fopMsgM_findColorTable(JKRArchive* arc) {
+    if (arc == NULL) {
+        return NULL;
+    }
+    void* named = JKRGetTypeResource('ROOT', "color.bmc", arc);
+    if (named != NULL && fopMsgM_isColorTable(named, arc->getResSize(named))) {
+        return (const u8*)named;
+    }
+    named = JKRGetTypeResource(0, "color.bmc", arc);
+    if (named != NULL && fopMsgM_isColorTable(named, arc->getResSize(named))) {
+        return (const u8*)named;
+    }
+    for (u32 i = 0; i < arc->countFile(); i++) {
+        JKRArchive::SDIFileEntry* entry = &arc->mFiles[i];
+        if (entry->isDirectory() || entry->getSize() < 0x2C) {
+            continue;
+        }
+        void* data = arc->fetchResource(entry, NULL);
+        if (fopMsgM_isColorTable(data, entry->getSize())) {
+            return (const u8*)data;
+        }
+    }
+    return NULL;
+}
+
 u32 fopMsgM_getColorTable(u16 i_colorNo) {
     JKRArchive* arc = dComIfGp_getMsgDtArchive();
-    JUTDataFileHeader* bmc = (JUTDataFileHeader*)JKRGetTypeResource('ROOT', "color.bmc", arc);
-    clt1_header* clt1 = (clt1_header*)&bmc->mFirstBlock;
-    return clt1->mColors[i_colorNo];
+    const u8* bmc = NULL;
+    if (arc == NULL) {
+        // Preserve the original global lookup when no message archive is set.
+        JUTDataFileHeader* global = (JUTDataFileHeader*)JKRGetTypeResource('ROOT', "color.bmc", NULL);
+        if (global != NULL && global->mMagic == 'MGCL' && global->mType == 'bmc1') {
+            bmc = fopMsgM_isColorTable(global, global->mFileSize) ? (const u8*)global : NULL;
+        }
+    } else {
+        bmc = fopMsgM_findColorTable(arc);
+    }
+#if VERSION > VERSION_JPN
+    if (bmc == NULL) {
+        bmc = fopMsgM_findColorTable(dComIfGp_getMsgDt2Archive());
+    }
+#endif
+
+    if (bmc != NULL) {
+        const u32 count = ((u32)bmc[0x28] << 8) | bmc[0x29];
+        if (i_colorNo < count) {
+            if (arc != NULL) {
+                static bool logged = false;
+                if (!logged && JKRGetTypeResource('ROOT', "color.bmc", arc) != bmc) {
+                    logged = true;
+                    port::log("messages: color.bmc found by fallback (MGCLbmc1)\n");
+                }
+            }
+            return fopMsgM_readColorWord(bmc + 0x2C + (u32)i_colorNo * 4);
+        }
+    }
+
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        port::log("messages: no usable color %u in color.bmc; using default color\n", (unsigned int)i_colorNo);
+    }
+    static const u32 defaults[9] = {
+        0x000000FF, 0xB40000FF, 0x008282FF, 0x0000AAFF, 0xF0F01EFF,
+        0x82FFFFFF, 0x6400FFFF, 0x505050FF, 0xFFB400FF,
+    };
+    return i_colorNo < 9 ? defaults[i_colorNo] : 0xFFFFFFFF;
 }
 
 /* 800350B8-80035170       .text fopMsgM_int_to_char__FPcib */
@@ -5812,9 +5892,18 @@ void fopMsgM_msgDataProc_c::getString(char* i_dest, u32 i_msgNo) {
     if (i_msgNo == 0) {
         src = name;
     } else {
-        src = msgGet.getMessage(msgGet.getMesgHeader(i_msgNo));
+        mesg_header* msgHeader = msgGet.getMesgHeader(i_msgNo);
+        src = msgHeader != NULL ? msgGet.getMessage(msgHeader) : NULL;
     }
 #endif
+
+    if (i_dest == NULL) {
+        return;
+    }
+    if (src == NULL) {
+        i_dest[0] = '\0';
+        return;
+    }
 
     while (src[offset] != '\0') {
         if ((u8)src[offset] == 0x1A) {

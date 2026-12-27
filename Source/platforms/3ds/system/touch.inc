@@ -178,17 +178,17 @@ void button(int x, int y, int w, const char *s, bool on = false) {
     pill(x + 3, y + 2, w - 6, 10, on ? col(0xffe890) : col(0x9ee3f1));
     text(x + w / 2, y + 14, s, on ? ink : blue, 0, w - 4);
 }
-const char *names[] = {"Catalejo", "Vela",      "Batuta", "Garra",    "Bot\355n", "Bumer\341n", "Hoja deku",
-                       "Tingle",   "C\341mara", "Botas",  "Armadura", "Cebo",     "Arco",       "Bombas",
-                       "Frasco",   "Frasco",    "Frasco", "Frasco",   "Cartas",   "Gancho",     "Martillo"};
+const char *names[] = {"Telescope", "Sail",      "Wind Waker", "Grappling Hook",    "Spoils Bag", "Boomerang", "Deku Leaf",
+                       "Tingle",   "Picto Box", "Iron Boots",  "Magic Armor", "Bait",     "Bow",       "Bombs",
+                       "Bottle",   "Bottle",    "Bottle", "Bottle",   "Charts",   "Hookshot",     "Skull Hammer"};
 void notes(const touch::State &s) {
-    const char *titles[] = {"Melod\355a del viento", "Melod\355a del tornado", "Melod\355a de la voluntad",
-                            "Himno de la Tierra",    "Himno del Viento",       "Melod\355a del transcurrir"};
+    const char *titles[] = {"Wind's Requiem", "Ballad of Gales", "Command Melody",
+                            "Earth God's Lyric",    "Wind God's Aria",       "Song of Passing"};
     const auto &seq = s.pattern;
     for (int i = 0; i < 6; i++) {
         constexpr int order[] = {0, 1, 2, 5, 3, 4};
         int n = order[i], x = 86 + i % 2 * 148, y = 47 + i / 2 * 52;
-        text(x, y, s.songs[n] ? titles[n] : "Sin aprender");
+        text(x, y, s.songs[n] ? titles[n] : "Not learned");
         pill(x - 71, y + 10, 142, 29, col(0xe1d2a9));
         if (!s.songs[n]) {
             text(x, y + 24, "-");
@@ -206,7 +206,7 @@ void notes(const touch::State &s) {
             pill(cx - 3, cy - 3, 7, 7, ink, 3);
         }
     }
-    button(84, 197, 152, "Volver al inventario");
+    button(84, 197, 152, "Back to inventory");
 }
 void inventory(const touch::State &s) {
     if (frame.songs) {
@@ -269,12 +269,12 @@ void inventory(const touch::State &s) {
     char money[12];
     std::snprintf(money, sizeof money, "%04d", s.playing ? s.rupees : 0);
     text(61, 210, money, ink, 1);
-    button(210, 196, 96, "Melod\355as");
+    button(210, 196, 96, "Songs");
     text(146, 210,
          frame.until > svcGetSystemTick() ? frame.tip
          : frame.slot >= 0                ? names[frame.slot]
-         : s.playing                      ? "Toca un objeto"
-                                          : "Sin partida",
+         : s.playing                      ? "Tap an item"
+                                          : "No game loaded",
          blue, 0, 122);
 }
 void chart(const touch::State &s) {
@@ -286,16 +286,16 @@ void chart(const touch::State &s) {
         for (int y = 0; y < 154; y++)
             for (int x = 0; x < 154; x++)
                 pixel(146 + x, 49 + y, colors[s.rooms[y * 154 + x]]);
-        text(75, 54, "Mazmorra", ink, 1);
+        text(75, 54, "Dungeon", ink, 1);
         char f[32];
-        std::snprintf(f, sizeof f, s.floor < 128 ? "S%d" : "P%d", s.floor < 128 ? 128 - s.floor : s.floor - 127);
+        std::snprintf(f, sizeof f, s.floor < 128 ? "B%d" : "%dF", s.floor < 128 ? 128 - s.floor : s.floor - 127);
         button(15, 75, 33, "-");
         button(52, 75, 46, f, true);
         button(102, 75, 33, "+");
-        button(16, 114, 117, "Planta actual");
-        text(75, 161, s.map ? "Con mapa" : "Sin mapa");
-        text(75, 183, s.compass ? "Con br\372jula" : "Sin br\372jula");
-        text(160, 219, !std::strcmp(s.stage, "M_NewD2") ? "Cueva del Drag\363n" : tour::label(s.stage, s.room));
+        button(16, 114, 117, "Current floor");
+        text(75, 161, s.map ? "Map found" : "No map");
+        text(75, 183, s.compass ? "Compass found" : "No compass");
+        text(160, 219, !std::strcmp(s.stage, "M_NewD2") ? "Dragon Roost Cavern" : tour::label(s.stage, s.room));
         return;
     }
     for (int i = 0; i < 49; i++) {
@@ -308,19 +308,19 @@ void chart(const touch::State &s) {
         }
     }
     navigator(143, 46);
-    text(75, 55, "Gran Mar", ink, 1);
+    text(75, 55, "Great Sea", ink, 1);
     sprite(22, 75, 105, 68);
-    char buf[24] = "Elige sector";
+    char buf[24] = "Pick a sector";
     if (a >= 0 && a < 49)
         std::snprintf(buf, sizeof buf, "Sector %c%d", 'A' + a / 7, 1 + a % 7);
     text(74, 156, buf, blue, 1);
-    button(15, 177, 116, "Mi posici\363n");
+    button(15, 177, 116, "My location");
     text(160, 219,
          a >= 0 && a < 49
-             ? (s.playing && (s.known[a] || (s.sea && s.room == a + 1)) ? (a == 43 ? "Isla Initia" : tour::label("sea", a + 1))
-                                                                        : "Sector sin explorar")
+             ? (s.playing && (s.known[a] || (s.sea && s.room == a + 1)) ? (a == 43 ? "Outset Island" : tour::label("sea", a + 1))
+                                                                        : "Unexplored sector")
          : s.playing ? tour::label(s.stage, s.room)
-                     : "Sin partida");
+                     : "No game loaded");
 }
 constexpr int valueAt = 232, stepAway = 62;
 void options() {
@@ -350,9 +350,9 @@ void options() {
             text(valueAt + stepAway, y, ">", ink, 1);
         }
     }
-    button(frame.menu == Graphics ? 40 : 105, 200, 110, "Volver");
+    button(frame.menu == Graphics ? 40 : 105, 200, 110, "Back");
     if (frame.menu == Graphics)
-        button(170, 200, 110, "Captura");
+        button(170, 200, 110, "Screenshot");
 }
 void draw() {
     auto &s = frame.game;
@@ -361,7 +361,7 @@ void draw() {
             int src = 34 + y * 206 / 240;
             pixel(x, y, y < 7 + (x * 13 % 5) / 2 ? col(0x345664) : touch_art[src * 320 + x]);
         }
-    const char *tabs[] = {"\315TEMS", "MAPA", "OPCIONES"};
+    const char *tabs[] = {"ITEMS", "MAP", "OPTIONS"};
     for (int i = 0; i < 3; i++) {
         // Each cloth tab has its own position, bevel and shadow.
         bool selected = i == frame.tab;
@@ -394,10 +394,10 @@ void draw() {
         inventory(s);
     else if (localMap(frame)) {
         localTerrain();
-        text(68, 61, "Mapa local", ink, 1);
+        text(68, 61, "Local map", ink, 1);
         sprite(22, 68, 101, 52);
-        button(15, 132, 105, frame.local.zoom ? "Alejar" : "Acercar");
-        button(15, 180, 105, s.floor ? "Plantas" : "Cartas");
+        button(15, 132, 105, frame.local.zoom ? "Zoom out" : "Zoom in");
+        button(15, 180, 105, s.floor ? "Floors" : "Charts");
     } else if (frame.tab == 1)
         chart(s);
     else
@@ -434,7 +434,7 @@ void tap(int x, int y) {
         } else if (y >= 197) {
             if (ui.menu == Graphics && x >= 160) {
                 savePicture();
-                tip(std::strstr(gNotice, "Saved:") ? "Captura guardada" : "Error de captura");
+                tip(std::strstr(gNotice, "Saved:") ? "Screenshot saved" : "Screenshot failed");
             } else if (ui.menu == Graphics || (x >= 105 && x < 215))
                 ui.menu = Home, ui.until = 0;
         } else if (const int line = lineOf(ui.menu, y); line >= 0 && x >= 150) {
@@ -467,10 +467,10 @@ void tap(int x, int y) {
         ui.slot = s.playing && s.slots[i] != 255 && ui.slot != i ? i : -1;
         if (ui.slot == 4 || ui.slot == 11 || ui.slot == 18) {
             ui.slot = -1;
-            tip("Bolsa en START");
+            tip("Bag: press START");
         }
     } else if (y >= 36 && y < 75 && ui.slot >= 0 && x >= 14 && x < 311) {
-        tip(touch::equip(ui.slot, (x - 14) / 99) ? "Equipado" : "Ahora no");
+        tip(touch::equip(ui.slot, (x - 14) / 99) ? "Equipped" : "Not now");
         ui.slot = -1;
     }
 }
@@ -510,7 +510,7 @@ void present() {
         }
     }
     if (shownNotice) {
-        const char* label = shownNotice == 1 ? "Dump guardado" : "Dump incompleto";
+        const char* label = shownNotice == 1 ? "Dump saved" : "Dump incomplete";
         // Restore the clean base after compositing so a prompt never sticks.
         static u16 saved[192 * 32];
         for (int x = 64; x < 256; ++x) {

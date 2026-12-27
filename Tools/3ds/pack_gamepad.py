@@ -112,9 +112,9 @@ def paper(colors,sea):
 
 def tabs():
     for j,(name,x,w,deep,mid,bright,ink) in enumerate([
-        ('ÍTEMS',60,92,'005bbe','00abef','00d1ff','004c9a'),
-        ('MAPA',160,92,'ed8500','ffb309','ffdf35','c46c00'),
-        ('OPCIONES',260,92,'4e9200','86cb02','a6e405','386e0a')]):
+        ('ITEMS',60,92,'005bbe','00abef','00d1ff','004c9a'),
+        ('MAP',160,92,'ed8500','ffb309','ffdf35','c46c00'),
+        ('OPTIONS',260,92,'4e9200','86cb02','a6e405','386e0a')]):
         for on in (0,1):
             base=tex('MenuBtnBase_00')
             fill=gradient(*base.size,mid,bright)
@@ -203,7 +203,7 @@ def option_menu():
     button=blank(600,126)
     put(button,scale(light(tex('SaveOptionSh_00'),'57431e',120).filter(ImageFilter.GaussianBlur(2)),582,118),303,67)
     put(button,scale(face,570,108),300,61)
-    for i,name in enumerate(['Pantalla','Sonido','Controles']):
+    for i,name in enumerate(['Display','Sound','Controls']):
         entry=button.copy()
         put(entry,label(name,500,62,'ffffff','386e0a'),300,63)
         add('Menu%d'%i,entry,200,42)
@@ -278,6 +278,19 @@ def typography():
     raw=files['MenuMiiverseContent_00.msbt'].decode('utf-16-be',errors='ignore')
     places=re.findall('[A-Za-zÁ-ú¡!¿ ?.0-9]{3,}',raw)[1:50]
     if len(places)!=49 or places[43]!='Isla Initia': raise ValueError('Expected US Spanish names')
+    # The input pack supplies Spanish names; draw the English names instead.
+    places=[
+        'Forsaken Fortress','Star Island','Northern Fairy Island','Gale Isle','Crescent Moon Island',
+        'Seven-Star Isles','Overlook Island','Four-Eye Reef','Mother and Child Isles','Spectacle Island',
+        'Windfall Island','Pawprint Isle','Dragon Roost Island','Flight Control Platform','Western Fairy Island',
+        'Rock Spire Isle','Tingle Island','N. Triangle Island','Eastern Fairy Island','Fire Mountain',
+        'Star Belt Archipelago','Three-Eye Reef','Greatfish Isle','Cyclops Reef','Six-Eye Reef',
+        'Tower of the Gods','E. Triangle Island','Thorned Fairy Island','Needle Rock Isle','Islet of Steel',
+        'Stone Watcher Island','S. Triangle Island','Private Oasis','Bomb Island',"Bird's Peak Rock",
+        'Diamond Steppe Island','Five-Eye Reef','Shark Island','Southern Fairy Island','Ice Ring Isle',
+        'Forest Haven','Cliff Plateau Isles','Horseshoe Island','Outset Island','Headstone Island',
+        'Two-Eye Reef','Angular Isles','Boating Course','Five-Star Isles',
+    ]
     for i,s in enumerate(places):
         add('Place%d'%i,label(s,94,15,'6e3318','fff0cb'))
     # The font sheet uses half coverage for the outline and full for the face.

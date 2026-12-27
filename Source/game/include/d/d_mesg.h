@@ -291,4 +291,7 @@ protected:
     /* 0x3EC */ ResTIMG* texBuffer;
 };
 
+class JKRArchive;
+void* dMesg_getMessageResource(JKRArchive* arc, const char* name, bool secondary, bool diagnose);
+
 #endif /* D_MESG_H */
