@@ -68,6 +68,7 @@ public:
         clear = 0;
         questions = 0;
         hd = {};
+        stereo = 0.f;
     }
     // Records grow from the low end, vertices for the GPU from the high end.
     void* bytes(std::size_t size) {
@@ -101,6 +102,7 @@ public:
     std::uint32_t clear{};
     unsigned lost{};
     unsigned firstPicture{}, pictures{};
+    float stereo{};                  // 3D slider state (0: 2D, >0: stereoscopic 3D)
     Hd hd{};                         // Gain 0: the picture of the GameCube
     unsigned firstQuestion{}, questions{}; // About the depth of the finished picture
 

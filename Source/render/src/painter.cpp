@@ -258,10 +258,43 @@ void Painter::moment(Moment& m, const Eye& e, bool halfway) {
     m.frustum.set(m.projection);
 }
 
+static bool isPerspective(const float (&p)[4][4]) {
+    return p[3][2] < -0.5f && std::fabs(p[3][3]) < 1e-4f && std::fabs(p[0][0]) > 1e-4f;
+}
+
+static void applyStereo(float (&p)[4][4], float stereo, float eyeSign) {
+    // Off-axis stereoscopic frustum shift in view space (x right, y up, looking along -z).
+    // eyeSign = -1 for left eye, +1 for right eye.
+    // FOV-normalized max parallax at infinity: 0.0375 NDC = 15 px total L-R disparity on 400 px screen at slider=1.0.
+    // Convergence plane at ~360 world units (~3.6 m, slightly in front of Link at typical ~500-unit follow camera),
+    // clamped safely between 2*near and 0.5*far for any special cameras.
+    constexpr float kMaxParallaxNdc = 0.0375f;
+    constexpr float kDefaultConvergence = 360.f;
+    float conv = kDefaultConvergence;
+    if (p[2][2] < 0.f && p[2][3] < 0.f) {
+        const float nearZ = p[2][3] / (p[2][2] - 1.f);
+        const float farZ = p[2][3] / p[2][2];
+        if (nearZ > 0.f && farZ > nearZ * 4.f)
+            conv = std::clamp(conv, nearZ * 2.f, farZ * 0.5f);
+    }
+    const float shift = kMaxParallaxNdc * stereo;
+    p[0][2] -= eyeSign * shift;
+    p[0][3] -= eyeSign * shift * conv;
+}
+
 void Painter::eye(const Eye& e) {
     moment(moment_[0], e, halfway_ && (cellX_ < 0 || closing_));
-    moments_ = other_ && moment_[0].moving ? 2 : 1;
-    if (moments_ == 2) moment(moment_[1], e, false);
+    if (stereo_ > 0.f && other_ && !e.flat && cellX_ < 0 && !closing_ && isPerspective(moment_[0].projection)) {
+        moment_[1] = moment_[0];
+        applyStereo(moment_[0].projection, stereo_, -1.f);
+        moment_[0].frustum.set(moment_[0].projection);
+        applyStereo(moment_[1].projection, stereo_, +1.f);
+        moment_[1].frustum.set(moment_[1].projection);
+        moments_ = 2;
+    } else {
+        moments_ = other_ && moment_[0].moving ? 2 : 1;
+        if (moments_ == 2) moment(moment_[1], e, false);
+    }
     motion_ = -1;                    // The vertices' part may be another
     sendProjection();
     ++stamp_;                        // What was made in front of the eye before is worth nothing now
@@ -2387,6 +2420,7 @@ Count Painter::paint(const Record& record, bool halfway, bool first, Words& out)
     other_ = nullptr;
     halfway_ = halfway;
     first_ = first;
+    stereo_ = 0.f;
     walk(record);
     return count_;
 }
@@ -2395,6 +2429,7 @@ void Painter::paintBoth(const Record& record, Words& halfway, Words& now, Count 
     w_ = &halfway;
     other_ = &now;
     halfway_ = first_ = true;
+    stereo_ = 0.f;
     walk(record);
     counts[0] = count_;
     counts[1] = count_;              // The same but for its lists
@@ -2402,6 +2437,22 @@ void Painter::paintBoth(const Record& record, Words& halfway, Words& now, Count 
     std::copy(std::begin(otherCount_.part), std::end(otherCount_.part), counts[1].part);
     counts[1].words = otherCount_.words;
     other_ = nullptr;
+}
+
+void Painter::paintStereo(const Record& record, float stereo, Words& left, Words& right, Count (&counts)[2]) {
+    w_ = &left;
+    other_ = &right;
+    halfway_ = false;
+    first_ = true;
+    stereo_ = stereo;
+    walk(record);
+    counts[0] = count_;
+    counts[1] = count_;              // The same but for its lists
+    counts[1].parts = otherCount_.parts;
+    std::copy(std::begin(otherCount_.part), std::end(otherCount_.part), counts[1].part);
+    counts[1].words = otherCount_.words;
+    other_ = nullptr;
+    stereo_ = 0.f;
 }
 
 // Asks for what the entry after this one will need, which was itself asked for one entry ago. The Old 3DS has no second

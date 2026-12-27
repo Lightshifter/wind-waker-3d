@@ -17,6 +17,7 @@ constexpr unsigned kScreenWidth = 400, kScreenHeight = 240;
 
 bool start(void (*report)(const char* line));
 void stop();
+bool stereoAvailable();
 
 // Where a pixel of the screen lies in the depth buffer, or in the same columns read from it. The screen lies on its
 // side: its columns are the buffer's rows, which hold tiles of 8 x 8 pixels.
@@ -76,7 +77,8 @@ struct Part {
 constexpr unsigned kMostParts = 6;
 struct Load { const void* from; u32 to, bytes; }; // To a physical address in the GPU's own memory, before the first list
 constexpr unsigned kMostLoads = 12;
-void submit(unsigned picture, const Load* loads, unsigned loadCount, const Part* parts, unsigned count, unsigned firstQuestion = 0, unsigned questions = 0, float buildMs = 0);
+enum class EyeTransfer : u8 { Single = 0, Left = 1, Right = 2 };
+void submit(unsigned picture, const Load* loads, unsigned loadCount, const Part* parts, unsigned count, unsigned firstQuestion = 0, unsigned questions = 0, float buildMs = 0, EyeTransfer eye = EyeTransfer::Single);
 
 // The same, with every drawing of the lists as a list of its own, one after the other. Returns when the picture is on its
 // way; writes how many microseconds each drawing took, what an empty list takes left out. For render::costs().

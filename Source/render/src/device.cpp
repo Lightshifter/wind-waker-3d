@@ -42,6 +42,7 @@ struct Job {
     u32 readBytes;
     const u32* audit{};
     float buildMs{};                 // On the transfer job of a normally built picture
+    EyeTransfer eye{EyeTransfer::Single};
 };
 
 LightLock gLock;
@@ -67,6 +68,9 @@ void* gSunPixels;
 void* gGlowPixels[kGlows];
 void* gMistPixels;
 void* gLcd[kLcdBuffers];
+void* gLcdRight[kLcdBuffers];
+bool gStereo[kLcdBuffers];
+bool gHasStereo;
 u32 gFree;                           // LCD buffers nobody uses, as bits
 int gShown = -1, gPending = -1, gFilling = -1;
 int gReading = -1;                    // Held by a screenshot until its last column has been copied
@@ -140,7 +144,10 @@ void present() {
     for (unsigned i = 1; i < gReadyCount; ++i) gReady[i - 1] = gReady[i];
     --gReadyCount;
     gSwap ^= 1;
-    gspPresentBuffer(GSP_SCREEN_TOP, gSwap, gLcd[gPending], gLcd[gPending], kScreenHeight * 3, GSP_BGR8_OES | BIT(6) | 3 << 8);
+    const bool stereo = gStereo[gPending] && gHasStereo;
+    const void* const right = stereo ? gLcdRight[gPending] : gLcd[gPending];
+    const u32 mode = GSP_BGR8_OES | (gHasStereo ? BIT(5) : BIT(6)) | (3u << 8);
+    gspPresentBuffer(GSP_SCREEN_TOP, gSwap, gLcd[gPending], right, kScreenHeight * 3, mode);
 }
 
 // Locked. Starts the next job if none runs.
@@ -149,13 +156,17 @@ void kick() {
     if (gStalled || gWaiting || gHead == gTail) return;
     Job& j = gJobs[gTail % std::size(gJobs)];
     if (j.kind == JobKind::Transfer) {
-        if (!gFree) {
-            gStarved = true;
-            return;
+        if (j.eye == EyeTransfer::Right) {
+            j.words[2] = u32(gLcdRight[gFilling]);
+        } else {
+            if (!gFree) {
+                gStarved = true;
+                return;
+            }
+            gFilling = __builtin_ctz(gFree);
+            gFree &= ~(1u << gFilling);
+            j.words[2] = u32(gLcd[gFilling]);
         }
-        gFilling = __builtin_ctz(gFree);
-        gFree &= ~(1u << gFilling);
-        j.words[2] = u32(gLcd[gFilling]);
     }
     gWaiting = j.events;
     gStarted = svcGetSystemTick();
@@ -227,11 +238,16 @@ void onInterrupt(void* event) {
                 for (LightEvent& e : gListEvent) LightEvent_Signal(&e);
                 break;
             case JobKind::Transfer:
-                gCost[gFilling] = {j.buildMs, 0, gListTime, gCopyTime, ms};
-                gListTime = gCopyTime = 0;
-                gReady[gReadyCount++] = gFilling;
-                gFilling = -1;
-                present();
+                if (j.eye == EyeTransfer::Left) {
+                    gCopyTime += ms;
+                } else {
+                    gStereo[gFilling] = (j.eye == EyeTransfer::Right);
+                    gCost[gFilling] = {j.buildMs, 0, gListTime, gCopyTime, ms};
+                    gListTime = gCopyTime = 0;
+                    gReady[gReadyCount++] = gFilling;
+                    gFilling = -1;
+                    present();
+                }
                 break;
             }
             ++gTail;
@@ -345,6 +361,15 @@ bool start(void (*report)(const char*)) {
     if (!(gOutlines = vramAlloc(kOutlineBytes))) return false;
     for (void*& p : gLcd)
         if (!(p = vramAlloc(kLcdBytes))) return false;
+    gHasStereo = true;
+    for (unsigned i = 0; i < kLcdBuffers; ++i) {
+        gStereo[i] = false;
+        if (!(gLcdRight[i] = vramAlloc(kLcdBytes))) gHasStereo = false;
+    }
+    if (!gHasStereo) {
+        for (void*& p : gLcdRight)
+            if (p) vramFree(p), p = nullptr;
+    }
     gFree = (1u << kLcdBuffers) - 1;
     gScreen = {osConvertVirtToPhys(gColor), osConvertVirtToPhys(gDepth), kRow, kScreenWidth};
     // As high as the textures that show them, so that a quad's coordinates mean the same row in both. All are RGBA8:
@@ -380,6 +405,9 @@ void stop() {
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, nullptr, nullptr, false);
     for (const u32 e : kJobEnds) gspSetEventCallback(GSPGPU_Event(e), nullptr, nullptr, false);
     for (void*& p : gLcd) vramFree(p), p = nullptr;
+    for (void*& p : gLcdRight)
+        if (p) vramFree(p), p = nullptr;
+    gHasStereo = false;
     vramFree(gCopy[0]), vramFree(gCopy[1]);
     for (void*& p : gCopy) p = nullptr;
     if (gMistPixels) vramFree(gMistPixels);
@@ -396,6 +424,7 @@ void stop() {
     gColor = gDepth = nullptr;
 }
 
+bool stereoAvailable() { return gHasStereo; }
 const Target& screen() { return gScreen; }
 const Target& silhouettes() { return gSilhouettes; }
 const Target& mist() { return gMist; }
@@ -448,13 +477,15 @@ void addCopy(unsigned picture, const Part& p) {
     if (p.copy) add({{0x01000104, p.copy == kDepthCopy ? depth : color, to, kBufferBytes, 0, 0, 1u << 3, 0}, 1u << GSPGPU_EVENT_PPF, JobKind::Copy, false, picture, 0, 0});
     else add({{0x01000103, color, to, kWhole, kWhole, kTiled | kHalf, 0, 0}, 1u << GSPGPU_EVENT_PPF, JobKind::Copy, false, picture, 0, 0});
 }
-void addTransfer(unsigned picture) {
-    add({{0x01000103, u32(gColor), 0, kWhole, kUsed, kToRgb8 | kNarrower, 0, 0}, 1u << GSPGPU_EVENT_PPF, JobKind::Transfer, false, picture, 0, 0});
+void addTransfer(unsigned picture, EyeTransfer eye = EyeTransfer::Single) {
+    Job j{{0x01000103, u32(gColor), 0, kWhole, kUsed, kToRgb8 | kNarrower, 0, 0}, 1u << GSPGPU_EVENT_PPF, JobKind::Transfer, false, picture, 0, 0};
+    j.eye = eye;
+    add(j);
 }
 
 } // namespace
 
-void submit(unsigned picture, const Load* loads, unsigned loadCount, const Part* parts, unsigned count, unsigned firstQuestion, unsigned questions, float buildMs) {
+void submit(unsigned picture, const Load* loads, unsigned loadCount, const Part* parts, unsigned count, unsigned firstQuestion, unsigned questions, float buildMs, EyeTransfer eye) {
     if (gToKeep && gSink) {
         for (unsigned i = 0; i < count; ++i) gSink(picture, i, parts[i].words, parts[i].count);
         --gToKeep;
@@ -471,7 +502,7 @@ void submit(unsigned picture, const Load* loads, unsigned loadCount, const Part*
         addCopy(picture, parts[i]);
         if (parts[i].second != kNoCopy) addCopy(picture, {nullptr, 0, parts[i].second});
     }
-    addTransfer(picture);
+    addTransfer(picture, eye);
     gJobs[(gHead - 1) % std::size(gJobs)].buildMs = buildMs;
     kick();
     LightLock_Unlock(&gLock);

@@ -343,8 +343,10 @@ void buildBoth(Painter& painter, const Record& r) {
     }
     const u64 start = svcGetSystemTick();
     static Count counts[2];
-    painter.paintBoth(r, words[0], words[1], counts);
-    const float buildMs = float(double(svcGetSystemTick() - start) / kTicksPerMs) / 2; // Of each
+    const bool stereo = r.stereo > 0.f;
+    if (stereo) painter.paintStereo(r, r.stereo, words[0], words[1], counts);
+    else painter.paintBoth(r, words[0], words[1], counts);
+    const float buildMs = float(double(svcGetSystemTick() - start) / kTicksPerMs) / (stereo ? 1 : 2);
     gBuilding.store(false, std::memory_order_relaxed);
     if (counts[0].overflow) ++gLost;
     gCount = counts[1];
@@ -352,9 +354,10 @@ void buildBoth(Painter& painter, const Record& r) {
     for (unsigned part = 0; part < 2; ++part) {
         audit(counts[part]);
         device::flush(words[part].data(), words[part].size() * 4);
-        device::submit(r.firstPicture + part, gVideo->loads(), part ? 0 : gVideo->loadCount(), counts[part].part, counts[part].parts, r.firstQuestion, part ? r.questions : 0, buildMs);
+        const device::EyeTransfer eye = stereo ? (part ? device::EyeTransfer::Right : device::EyeTransfer::Left) : device::EyeTransfer::Single;
+        device::submit(r.firstPicture + part, gVideo->loads(), part ? 0 : gVideo->loadCount(), counts[part].part, counts[part].parts, r.firstQuestion, part ? r.questions : 0, buildMs, eye);
     }
-    checkPairs(painter, r, words);
+    if (!stereo) checkPairs(painter, r, words);
 }
 
 void work(void*) {
@@ -471,9 +474,13 @@ void beginStep(unsigned pictures) {
     if (gStep >= kSteps) device::waitList(r.firstPicture + r.pictures - 1, device::Waiter::Game); // The GPU has read this memory's vertices
     if (device::stalled()) return;
     r.empty();
+    const float slider = device::stereoAvailable() ? osGet3DSliderState() : 0.f;
+    const float stereo = slider > 0.01f ? std::min(slider, 1.f) : 0.f;
+    const unsigned count = stereo > 0.f ? 2u : pictures;
+    r.stereo = stereo;
     r.firstPicture = gPictures;
-    r.pictures = pictures;
-    gPictures += pictures;
+    r.pictures = count;
+    gPictures += count;
     gKept = nullptr;
     gQuads = nullptr;
     gQuadsLeft = 0;

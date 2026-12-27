@@ -402,6 +402,7 @@ int main() {
     port::catchCrashes(harness::doing);
 
     gfxInit(GSP_BGR8_OES, GSP_RGB565_OES, false);
+    gfxSet3D(true);
     terminal::open();
     static devoptab_t toLog{};
     toLog.name = "log";

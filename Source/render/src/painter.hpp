@@ -47,6 +47,8 @@ public:
     // Both pictures of a step from one walk over its entries: the lists differ in little more than matrices. A mesh is in
     // both if either picture shows it.
     void paintBoth(const Record& record, Words& halfway, Words& now, Count (&counts)[2]);
+    // Left and right eye pictures of a stereoscopic 3D frame from one walk over the step's entries.
+    void paintStereo(const Record& record, float stereo, Words& left, Words& right, Count (&counts)[2]);
     static constexpr unsigned kNotes = 2048;
     VideoMemory& video() { return video_; }
 #ifdef WW_CHECK_PAIRS
@@ -144,6 +146,7 @@ private:
     std::size_t synced_{};
     Count count_{}, otherCount_{};
     bool halfway_{}, first_{};
+    float stereo_{};
 
     // The eye of the entries that follow, in each list's moment.
     struct Moment {
