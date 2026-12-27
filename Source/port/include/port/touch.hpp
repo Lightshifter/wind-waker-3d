@@ -14,7 +14,9 @@ struct State {
     int chartX, chartY, forwardX, forwardY;
     Treasure treasure[49];
     char stage[12], pattern[6][7];
-    unsigned short icons[22][1024];
+    static constexpr int kIconSide = 48;
+    unsigned short icons[22][kIconSide * kIconSide];
+    unsigned char iconAlpha[22][kIconSide * kIconSide];
     unsigned char rooms[154 * 154];
 };
 void read(State &, bool chart, int floor, bool local);

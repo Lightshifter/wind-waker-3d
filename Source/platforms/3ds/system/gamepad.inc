@@ -141,7 +141,7 @@ void item(int slot, int x, int y, int w, bool assigned = false) {
         // Tingle Tuner exists only on GameCube.
         for (int j = 0; j < w; j++)
             for (int i = 0; i < w; i++) {
-                auto c = g.icons[slot][(j * 32 / w) * 32 + i * 32 / w];
+                auto c = g.icons[slot][(j * touch::State::kIconSide / w) * touch::State::kIconSide + i * touch::State::kIconSide / w];
                 if (c)
                     pixel(x + i - w / 2, y + j - w / 2, c);
             }
