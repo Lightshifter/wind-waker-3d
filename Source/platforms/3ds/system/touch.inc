@@ -10,6 +10,8 @@ u16 engraving[320 * 240];
 struct View {
     bool chartView = false, roomPlan = false, roomZoom = false;
     int fps = -1;
+    int battery = -1;
+    bool charging = false;
     int tab = 0, menu = 0, slot = -1, sector = -1, floor = 0;
     bool songs = false, dev = false;
     int chart = 0, bag = -1, dragX = 0, dragY = 0;
@@ -648,7 +650,11 @@ void options() {
 }
 
 void drawFooter(const touch::State &s) {
-    const int maxRight = frame.fps >= 0 ? 250 : 312;
+    const bool hasBat = frame.battery >= 0;
+    const bool hasFps = frame.fps >= 0;
+    const int batW = 48;
+    const int batX = hasFps ? 256 - batW - 4 : 314 - batW;
+    const int maxRight = hasBat ? (batX - 6) : (hasFps ? 250 : 312);
     if (frame.tab == 0) {
         if (frame.songs) {
             textLeft(12, 229, "Wind Waker Melodies", cream, 0, maxRight - 14);
@@ -683,7 +689,17 @@ void drawFooter(const touch::State &s) {
         const char *sub = frame.menu == Home ? "Wind Waker 3D" : menuNames[frame.menu];
         textLeft(12, 229, sub, col(0x9fb8c8), 0, maxRight - 14);
     }
-    if (frame.fps >= 0) {
+    if (hasBat) {
+        char bat[12];
+        std::snprintf(bat, sizeof bat, frame.charging ? "%d%%+" : "%d%%", frame.battery);
+        const u16 batColor = frame.charging       ? col(0x7fe896)
+                           : frame.battery <= 15  ? col(0xf27060)
+                           : frame.battery <= 35  ? goldBright
+                                                  : cream;
+        card(batX, 221, batW, 16, col(0x1b3d54), navyDeep, tealMid, 5, false);
+        text(batX + batW / 2, 229, bat, batColor, 0, batW - 4);
+    }
+    if (hasFps) {
         char rate[16];
         rateText(rate);
         card(256, 221, 58, 16, col(0x1b3d54), navyDeep, tealMid, 5, false);
@@ -867,6 +883,46 @@ void drawOpening() {
 #endif
     present();
 }
+bool gMcuReady = false, gPtmuReady = false;
+
+void batteryInit() {
+    gMcuReady = R_SUCCEEDED(mcuHwcInit());
+    gPtmuReady = R_SUCCEEDED(ptmuInit());
+}
+
+void batteryExit() {
+    if (gPtmuReady) {
+        ptmuExit();
+        gPtmuReady = false;
+    }
+    if (gMcuReady) {
+        mcuHwcExit();
+        gMcuReady = false;
+    }
+}
+
+void pollBattery(int &pct, bool &charging) {
+    static u64 nextPoll = 0;
+    static int cachedPct = -1;
+    static bool cachedChg = false;
+    const u64 now = svcGetSystemTick();
+    if (nextPoll == 0 || now >= nextPoll) {
+        nextPoll = now + SYSCLOCK_ARM11 * 5;
+        u8 lvl = 0;
+        if (gMcuReady && R_SUCCEEDED(MCUHWC_GetBatteryLevel(&lvl))) {
+            cachedPct = std::clamp(int(lvl), 0, 100);
+        } else if (gPtmuReady && R_SUCCEEDED(PTMU_GetBatteryLevel(&lvl))) {
+            static constexpr int kApprox[6]{5, 10, 25, 50, 75, 100};
+            cachedPct = kApprox[std::clamp(int(lvl), 0, 5)];
+        }
+        u8 chg = 0;
+        if (gPtmuReady && R_SUCCEEDED(PTMU_GetBatteryChargeState(&chg)))
+            cachedChg = chg != 0;
+    }
+    pct = cachedPct;
+    charging = cachedChg;
+}
+
 void update(bool force) {
     static u64 next;
     if (effect.cover && !ui.dev) return;
@@ -878,9 +934,11 @@ void update(bool force) {
     bool playing = s.playing;
     char stage[12];
     std::memcpy(stage, s.stage, 12);
-    const int before = s.rupees, previousRate = ui.fps;
+    const int before = s.rupees, previousRate = ui.fps, previousBat = ui.battery;
+    const bool previousChg = ui.charging;
     const auto sample = harness::numbers();
     ui.fps = !settings::now.rate ? -1 : sample.step < 30 ? 0 : std::clamp(int(sample.pictures + .5f), 0, 99);
+    pollBattery(ui.battery, ui.charging);
     minimap::enable(mapPage && !ui.chartView);
     const bool reused = minimap::read(ui.local);
     touch::read(s, mapPage, ui.floor, mapPage && !ui.chartView);
@@ -902,16 +960,16 @@ void update(bool force) {
     const bool rows = localMap(posted) && localMap(ui) && ui.roomPlan;
     const int from = rows ? ui.local.from * minimap::side : 0;
     const std::size_t size = (rows ? (ui.local.to - ui.local.from) * minimap::side : std::size(ui.local.pixels)) * sizeof(u16);
-    if (!force && ui.fps == posted.fps && sameMapPage(ui, posted) &&
+    if (!force && ui.fps == posted.fps && ui.battery == posted.battery && ui.charging == posted.charging && sameMapPage(ui, posted) &&
         (reused || !size || !std::memcmp(ui.local.pixels + from, posted.local.pixels + from, size))) return;
-    if (!force && mapPage && !posted.dev && posted.tab==1 && ui.fps==posted.fps &&
+    if (!force && mapPage && !posted.dev && posted.tab==1 && ui.fps==posted.fps && ui.battery==posted.battery && ui.charging==posted.charging &&
         ui.sector==posted.sector && ui.chart==posted.chart && !localMap(ui) && !localMap(posted) &&
         touch::sameSea(ui.game,posted.game)) return;
     LightLock_Lock(&mutex);
     copyPage(posted, ui, rows);
     dirty = true;
     LightLock_Unlock(&mutex);
-    if (force || mapPage || previousRate != ui.fps || before != s.rupees || playing != s.playing)
+    if (force || mapPage || previousRate != ui.fps || previousBat != ui.battery || previousChg != ui.charging || before != s.rupees || playing != s.playing)
         changed();
 }
 } // namespace panel

@@ -391,6 +391,7 @@ void start() {
     LightLock_Init(&gLcd);
     LightLock_Init(&panel::mutex);
     LightEvent_Init(&gChanged, RESET_ONESHOT);
+    panel::batteryInit();
     choose(0);
     gPainter = threadCreate(paint, nullptr, 20 * 1024, os::old3ds() ? 0x31 : 0x30, os::old3ds() ? 0 : 2, false);
     if (!gPainter) port::log("no thread for the lower screen\n");
@@ -398,9 +399,11 @@ void start() {
 
 void stop() {
     gOver = true;
-    if (!gPainter) return;
-    changed();
-    threadJoin(gPainter, 1'000'000'000);
+    if (gPainter) {
+        changed();
+        threadJoin(gPainter, 1'000'000'000);
+    }
+    panel::batteryExit();
 }
 
 static bool input(u32 down, u32 held) {
