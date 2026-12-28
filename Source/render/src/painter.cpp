@@ -2036,12 +2036,24 @@ void Painter::batch(const BatchEntry& e) {
         return true;
     };
 
+    // Continuous world meshes (e.g. d_a_sea's Great Sea 360-degree ocean grid,
+    // sky dome, ropes, particle strips) legitimately extend behind the camera
+    // and are clipped cleanly by PICA200's hardware clipper; only reject NaN/Inf.
+    // Independent billboards/triangles (Primitive::Quads / Primitive::Triangles)
+    // still use the full clip-space guard below so close-up giant particles
+    // (like ID_AK_JN_CRITICALHITFLASH) cannot overflow PICA200's 12.4 rasterizer.
+    const auto vertexFinite = [&](u32 idx) -> bool {
+        float pos[3];
+        std::memcpy(pos, base + std::size_t(idx) * e.stride, sizeof pos);
+        return std::isfinite(pos[0]) && std::isfinite(pos[1]) && std::isfinite(pos[2]);
+    };
+
     if (e.indices) {
         for (u32 i = 0; i < e.count; ++i)
-            if (!vertexSafe(e.indices[i])) return;
+            if (!vertexFinite(e.indices[i])) return;
     } else if (e.primitive == Primitive::Strip || e.primitive == Primitive::Fan) {
         for (u32 i = 0; i < e.count; ++i)
-            if (!vertexSafe(i)) return;
+            if (!vertexFinite(i)) return;
     }
 
     surface(*e.surface, step, true);
