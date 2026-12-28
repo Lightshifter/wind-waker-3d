@@ -513,7 +513,7 @@ void Painter::image(unsigned unit, const Image& t, unsigned kind) {
 
 const Image& Painter::imageOf(const Surface& s, unsigned u, bool ramp) const {
     const Image* t = ramp ? (hd_.slowFog && cellX_ < 0 ? fixed_.slowRamp : fixed_.fogRamp) : s.image[u];
-    if (t && t->flags & ImageFrame) return *(fixed_.sun && t->picture == u8(Copy::Depth) ? fixed_.picture : fixed_.copies)[t->picture];
+    if (t && t->flags & ImageFrame) return *fixed_.copies[t->picture];
     if (!t || !t->data) return *fixed_.white;
     // An address that is not a multiple of 128 stops the GPU for good, until the console is started again.
     if ((reinterpret_cast<std::uintptr_t>(t) + t->data) % native::kGpuAlign) {
@@ -1125,7 +1125,10 @@ void Painter::sunlight(const Record& record) {
     farPlace_.m[2][3] -= 2 * (2 * kFarReach / kFarSize) / (2 * kDeep);
     // A whole copy of the first picture takes its place: then the second one draws it again.
     bool again = false;
-    for (const Entry* e = record.first; e && !again; e = e->next) again = e->kind == Kind::Copy && static_cast<const CopyEntry*>(e)->copy == Copy::Sharp;
+    for (const Entry* e = record.first; e && !again; e = e->next) {
+        const auto copy = e->kind == Kind::Copy ? static_cast<const CopyEntry*>(e)->copy : Copy::Soft;
+        again = e->kind == Kind::Copy && (copy == Copy::Sharp || copy == Copy::Depth);
+    }
     if (!first_ && !again) return;   // It is there already
     ++gHdSun[0], gHdSun[1] += again, gHdSun[2] += !same, gHdSun[3] += !sameFar;
     if (gHdTry == 30) return;
@@ -2390,13 +2393,10 @@ const Entry* Painter::copy(const CopyEntry& c, bool consecutive) {
     const float across = (width - rim) / width / 512, up = (height - rim) / height / 256;
     covers_[unsigned(c.copy)] = {(height - rim) / 256 - c.y * up, -c.height * up, 1 - c.x * across, -c.width * across,
                                  (height - std::max(rim, 0.5f)) / 256, 1 - (width - std::max(rim, 0.5f)) / 512, c.width, c.height};
-    // The depth itself can be read where nothing changes it: what shows it only compares (m_Do_graphic.cpp, drawFar).
-    if (c.copy == Copy::Depth && !c.keep && cellX_ < 0 && fixed_.sun) {
-        w_->one(reg::PictureFlush, 1);
-        w_->one(reg::UnitConfig, 1u << 16, 4);
-        return nullptr;
-    }
-    if (drawCopy(unsigned(c.copy))) return nullptr;
+    // Never bind gDepth as a texture while it is the active DepthPlace (hangs PICA200 on New 3DS),
+    // and never drawCopy into Bank B targets (gCopy[1]/gCopy[2]) that share Bank B with gDepth.
+    // Only Copy::Soft (Bank A, gCopy[0]) uses inline drawCopy; full-size Sharp/Depth copies use GX_RequestDma.
+    if (c.copy == Copy::Soft && drawCopy(unsigned(c.copy))) return nullptr;
     if (std::max(count_.parts, otherCount_.parts) + 1 >= device::kMostParts) return nullptr;
     // Depth of field requests colour and depth with no draw between them.
     // Both transfers can follow one flushed list, in their original order.
