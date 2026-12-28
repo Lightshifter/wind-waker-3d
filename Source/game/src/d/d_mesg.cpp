@@ -990,6 +990,9 @@ bool dMesg_tSequenceProcessor::do_systemTagCode(u16 param_1, const void* param_2
 #else
             u16 tmp = *(u16*)param_2;
 #endif
+            if (tmp < 100) {
+                tmp = 100; // Keep dialogue at least default readable size on 3DS
+            }
             int r31 = mesgControl->getNowFontSize();
             int r29 = (tmp * mesgControl->getInitFontSize()) / 100.0f + 0.5f;
             mesgControl->setNowFontSize(r29);
@@ -1123,6 +1126,9 @@ void dMesg_tMeasureProcessor::do_end() {
             var1 = field_0x48;
         } else {
             var1 = (mesgControl->getTextBoxWidth() - field_0x38[i]) / 2.0f;
+            if (var1 < 0.0f) {
+                var1 = 0.0f;
+            }
         }
         mesgControl->setLineLength(i, var1);
     }
@@ -1389,6 +1395,9 @@ bool dMesg_tMeasureProcessor::do_systemTagCode(u16 param_1, const void* param_2,
 #else
             var1 = *(u16*)param_2;
 #endif
+            if (var1 < 100) {
+                var1 = 100; // Keep dialogue at least default readable size on 3DS
+            }
             mesgControl->setNowFontSize((var1 * mesgControl->getInitFontSize()) / 100.0f + 0.5f);
             if (var2 >= 1 && var2 <= 2 && (var1 & 0xFFFF) > 100u && m_strSizeFlag == 0) {
                 linemax--;

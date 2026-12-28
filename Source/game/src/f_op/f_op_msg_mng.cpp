@@ -1812,6 +1812,50 @@ f32 fopMsgM_msgDataProc_c::rubyLength(int i_charNo, bool param_2) {
     return (s32)rubyCharSpace + width * temp;
 }
 
+bool fopMsgM_msgDataProc_c::shouldWrapAtSpace(int i_pos, f32 i_curWidth, int i_curFontSize) {
+    if (lineWidth <= 0 || i_curWidth <= 0.0f || font == NULL) {
+        return false;
+    }
+    f32 w = i_curWidth + charLength(i_curFontSize, ' ', false);
+    int p = i_pos + 1;
+    int sz = i_curFontSize;
+    while (bmgData[p] != '\0') {
+        u8 ch = (u8)bmgData[p];
+        if (ch == 0x1A) {
+            u8 tagLen = (u8)bmgData[p + 1];
+            if (tagLen == 0) {
+                break;
+            }
+            // Look through inline color/size tags so colored words wrap as a unit.
+            if ((u8)bmgData[p + 2] == 0xFF && (u8)bmgData[p + 3] == 0) {
+                u8 spcl = (u8)bmgData[p + 4];
+                if (spcl == MsgSpclCode_COLOR) {
+                    p += tagLen;
+                    continue;
+                } else if (spcl == MsgSpclCode_UNK1) {
+                    int pct = ((u8)bmgData[p + 5] << 8) | (u8)bmgData[p + 6];
+                    if (pct < 100) {
+                        pct = 100;
+                    }
+                    sz = (int)((f32)pct * 0.01f * fontSize + 0.5f);
+                    p += tagLen;
+                    continue;
+                }
+            }
+            break;
+        }
+        if (ch == ' ' || ch == '\n' || ch < 0x20 || ch >= 0x80) {
+            break;
+        }
+        w += charLength(sz, ch, false);
+        if ((int)((f32)(f64)w + 0.5f) >= lineWidth) {
+            return true;
+        }
+        p++;
+    }
+    return false;
+}
+
 /* 8002EB4C-80031064       .text stringLength__21fopMsgM_msgDataProc_cFv */
 u32 fopMsgM_msgDataProc_c::stringLength() {
     int sp18[4];
@@ -1836,6 +1880,9 @@ u32 fopMsgM_msgDataProc_c::stringLength() {
         if (bmgData[r29] == 0x1A) {
             if ((u8)bmgData[r29 + 2] == 0xFF && (u8)bmgData[r29 + 3] == 0 && (u8)bmgData[r29 + 4] == MsgSpclCode_UNK1) {
                 int c = ((u8)bmgData[r29 + 5] << 8) | (u8)bmgData[r29 + 6];
+                if (c < 100) {
+                    c = 100; // Keep dialogue at least default readable size on 3DS
+                }
                 f32 f31 = (f32)c * 0.01f;
                 if (f31 > 1.0f) {
                     r28 = true;
@@ -3042,7 +3089,7 @@ u32 fopMsgM_msgDataProc_c::stringLength() {
             if (field_0x295 != 0 && bmgData[r29] != 0) {
                 field_0x295 = 0;
             }
-            if (bmgData[r29] == 0xA) {
+            if (bmgData[r29] == 0xA || (!r27 && bmgData[r29] == ' ' && shouldWrapAtSpace(r29, sp0C, sp08))) {
                 sp10 = 0;
                 sp0C = 0.0f;
 
@@ -3271,13 +3318,15 @@ void fopMsgM_msgDataProc_c::stringShift() {
             if (field_0x108[i] != 0) {
                 field_0xF8[i] = field_0x108[i];
             } else {
-                field_0xF8[i] = (centerLineWidth - field_0xD8[i]) / 2;
+                int shift = (centerLineWidth - field_0xD8[i]) / 2;
+                field_0xF8[i] = shift < 0 ? 0 : shift;
             }
         }
         break;
     case 2:
         for (int i = 0; i < 4; i++) {
-            field_0xF8[i] = lineWidth - field_0xD8[i] - 1;
+            int shift = lineWidth - field_0xD8[i] - 1;
+            field_0xF8[i] = shift < 0 ? 0 : shift;
         }
         break;
     }
@@ -3751,6 +3800,9 @@ void fopMsgM_msgDataProc_c::stringSet() {
                 count += bmgData[count + 1];
             } else if ((u8)bmgData[count + 2] == 0xFF && (u8)bmgData[count + 3] == 0 && (u8)bmgData[count + 4] == MsgSpclCode_UNK1) {
                 int c = ((u8)bmgData[count + 5] << 8) | (u8)bmgData[count + 6];
+                if (c < 100) {
+                    c = 100; // Keep dialogue at least default readable size on 3DS
+                }
                 f32 f31 = (f32)c * 0.01f;
                 int temp3 = field_0x148;
                 field_0x148 = fontSize * f31 + 0.5f;
@@ -5363,7 +5415,7 @@ void fopMsgM_msgDataProc_c::stringSet() {
             } else {
                 count += bmgData[count + 1];
             }
-        } else if (bmgData[count] == 0xA) {
+        } else if (bmgData[count] == 0xA || (selectFlag != Select_ON && bmgData[count] == ' ' && shouldWrapAtSpace(count, field_0x14, field_0x148))) {
             if (field_0x154 != 0) {
                 field_0x1C = nowCursorPos - field_0x28;
 

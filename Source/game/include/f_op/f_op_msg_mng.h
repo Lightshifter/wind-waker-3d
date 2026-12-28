@@ -319,6 +319,7 @@ public:
     void dataInit();
     f32 charLength(int, int, bool);
     f32 rubyLength(int, bool);
+    bool shouldWrapAtSpace(int, f32, int);
     u32 stringLength();
     void stringShift();
     void iconSelect(int, u8);
