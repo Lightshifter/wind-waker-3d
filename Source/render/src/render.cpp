@@ -669,14 +669,18 @@ static BatchEntry* addBatch(const Surface* surface, const Pose* pose, Primitive 
     e->flags = flags;
     e->stride = std::uint8_t(stride);
     e->primitive = primitive;
+    e->hardwareClip = false;
     return e;
 }
 void batch(const Surface* surface, const Pose* pose, Primitive primitive, std::uint16_t flags, unsigned stride, const void* vertices, unsigned count) {
     addBatch(surface, pose, primitive, flags, stride, vertices, count);
 }
-void batch(const Surface* surface, const Pose* pose, std::uint16_t flags, unsigned stride, const void* vertices, const std::uint16_t* indices, unsigned count) {
+void batch(const Surface* surface, const Pose* pose, std::uint16_t flags, unsigned stride, const void* vertices, const std::uint16_t* indices, unsigned count, bool hardwareClip) {
     if (!indices) return;
-    if (auto* e = addBatch(surface, pose, Primitive::Triangles, flags, stride, vertices, count)) e->indices = indices;
+    if (auto* e = addBatch(surface, pose, Primitive::Triangles, flags, stride, vertices, count)) {
+        e->indices = indices;
+        e->hardwareClip = hardwareClip;
+    }
 }
 
 const Surface* keepSurface(const Surface& surface) {

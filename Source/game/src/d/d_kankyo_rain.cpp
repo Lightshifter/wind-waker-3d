@@ -4314,7 +4314,7 @@ void drawVrkumo() {
         for (int j = 0; j < LAYERS; j++) {
             render::Surface s = render::hand::surface(l_imageLook, l_depthOnly);
             s.image[0] = image[j];
-            render::batch(render::keepSurface(s), pose, vertex[j], index, indices);
+            render::batch(render::keepSurface(s), pose, vertex[j], index, indices, true);
         }
     }
     for (int j = 0; j < LAYERS; j++) {

@@ -209,9 +209,9 @@ template <class V> void batch(const Surface* surface, const Pose* pose, Primitiv
     batch(surface, pose, primitive, V::kFlags, sizeof(V), vertices, count);
 }
 // Triangles that share their vertices, `count` indices: for cloth, whose points the game moves.
-void batch(const Surface* surface, const Pose* pose, std::uint16_t flags, unsigned stride, const void* vertices, const std::uint16_t* indices, unsigned count);
-template <class V> void batch(const Surface* surface, const Pose* pose, const V* vertices, const std::uint16_t* indices, unsigned count) {
-    batch(surface, pose, V::kFlags, sizeof(V), vertices, indices, count);
+void batch(const Surface* surface, const Pose* pose, std::uint16_t flags, unsigned stride, const void* vertices, const std::uint16_t* indices, unsigned count, bool hardwareClip = false);
+template <class V> void batch(const Surface* surface, const Pose* pose, const V* vertices, const std::uint16_t* indices, unsigned count, bool hardwareClip = false) {
+    batch(surface, pose, V::kFlags, sizeof(V), vertices, indices, count, hardwareClip);
 }
 
 // A small shape once for each matrix of the pose, up to twenty in one draw: grass, flowers, trees. The model's one shape

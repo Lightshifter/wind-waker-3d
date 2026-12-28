@@ -894,7 +894,7 @@ void SeaGrid::draw(const render::Surface& i_surface) {
         triangle(outer[i], outer[next], inner[next]);
         triangle(outer[i], inner[next], inner[i]);
     }
-    render::batch(render::keepSurface(i_surface), render::world(), mVertex, mIndex, mIndices);
+    render::batch(render::keepSurface(i_surface), render::world(), mVertex, mIndex, mIndices, true);
 }
 
 } // namespace

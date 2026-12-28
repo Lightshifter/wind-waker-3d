@@ -31,6 +31,7 @@ struct MeshEntry : Entry {
 struct BatchEntry : Entry {
     std::uint8_t stride;
     Primitive primitive;
+    bool hardwareClip;               // Continuous 360-deg world mesh (Great Sea, sky dome): rely on PICA200 HW clipper
     std::uint16_t flags;
     const Surface* surface;
     const Pose* pose;

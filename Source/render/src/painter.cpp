@@ -2014,15 +2014,22 @@ void Painter::batch(const BatchEntry& e) {
     // |x|,|y| <= 8*w (overflowing PICA200's 12.4 fixed-point +/-2048 px range).
     const bool persp0 = isPerspective(moment_[0].projection);
     const bool checkSecond = moments_ == 2 && isPerspective(moment_[1].projection);
+    const float movePart = (e.flags & ShapeMovement) ? moment_[0].vertexPart : 0.f;
     const auto* base = static_cast<const u8*>(e.vertices);
-    const auto vertexSafe = [&](u32 idx) -> bool {
+    const auto vertexFinite = [&](u32 idx) -> bool {
         float pos[3];
         std::memcpy(pos, base + std::size_t(idx) * e.stride, sizeof pos);
+        return std::isfinite(pos[0]) && std::isfinite(pos[1]) && std::isfinite(pos[2]);
+    };
+    const auto vertexSafe = [&](u32 idx) -> bool {
+        const u8* vp = base + std::size_t(idx) * e.stride;
+        float pos[3];
+        std::memcpy(pos, vp, sizeof pos);
         if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2])) return false;
-        const auto checkClip = [&](const Matrix& mv, const float (&p)[4][4]) -> bool {
-            const float ex = mv.m[0][0] * pos[0] + mv.m[0][1] * pos[1] + mv.m[0][2] * pos[2] + mv.m[0][3];
-            const float ey = mv.m[1][0] * pos[0] + mv.m[1][1] * pos[1] + mv.m[1][2] * pos[2] + mv.m[1][3];
-            const float ez = mv.m[2][0] * pos[0] + mv.m[2][1] * pos[1] + mv.m[2][2] * pos[2] + mv.m[2][3];
+        const auto checkClip = [&](const float (&pt)[3], const Matrix& mv, const float (&p)[4][4]) -> bool {
+            const float ex = mv.m[0][0] * pt[0] + mv.m[0][1] * pt[1] + mv.m[0][2] * pt[2] + mv.m[0][3];
+            const float ey = mv.m[1][0] * pt[0] + mv.m[1][1] * pt[1] + mv.m[1][2] * pt[2] + mv.m[1][3];
+            const float ez = mv.m[2][0] * pt[0] + mv.m[2][1] * pt[1] + mv.m[2][2] * pt[2] + mv.m[2][3];
             const float cx = p[0][0] * ex + p[0][1] * ey + p[0][2] * ez + p[0][3];
             const float cy = p[1][0] * ex + p[1][1] * ey + p[1][2] * ez + p[1][3];
             const float cw = p[3][0] * ex + p[3][1] * ey + p[3][2] * ez + p[3][3];
@@ -2031,29 +2038,36 @@ void Painter::batch(const BatchEntry& e) {
             return std::isfinite(cx) && std::isfinite(cy) && std::isfinite(cw) &&
                    cw >= kClipMinW && std::fabs(cx) <= kClipGuard * cw && std::fabs(cy) <= kClipGuard * cw;
         };
-        if (persp0 && !checkClip(m->m[0], moment_[0].projection)) return false;
-        if (checkSecond && !checkClip((state & Differs) ? m->m[1] : m->m[0], moment_[1].projection)) return false;
+        if (persp0) {
+            float pos0[3]{pos[0], pos[1], pos[2]};
+            if (movePart != 0.f) {
+                s16 way[3];
+                std::memcpy(way, vp + 12, sizeof way);
+                pos0[0] += way[0] * movePart;
+                pos0[1] += way[1] * movePart;
+                pos0[2] += way[2] * movePart;
+            }
+            if (!checkClip(pos0, m->m[0], moment_[0].projection)) return false;
+        }
+        if (checkSecond && !checkClip(pos, (state & Differs) ? m->m[1] : m->m[0], moment_[1].projection)) return false;
         return true;
     };
 
-    // Continuous world meshes (e.g. d_a_sea's Great Sea 360-degree ocean grid,
-    // sky dome, ropes, particle strips) legitimately extend behind the camera
-    // and are clipped cleanly by PICA200's hardware clipper; only reject NaN/Inf.
-    // Independent billboards/triangles (Primitive::Quads / Primitive::Triangles)
-    // still use the full clip-space guard below so close-up giant particles
-    // (like ID_AK_JN_CRITICALHITFLASH) cannot overflow PICA200's 12.4 rasterizer.
-    const auto vertexFinite = [&](u32 idx) -> bool {
-        float pos[3];
-        std::memcpy(pos, base + std::size_t(idx) * e.stride, sizeof pos);
-        return std::isfinite(pos[0]) && std::isfinite(pos[1]) && std::isfinite(pos[2]);
-    };
-
+    // Only explicit 360-degree continuous world meshes (d_a_sea Great Sea, sky
+    // cloud dome) opt into hardwareClip (NaN/Inf check only). All other indexed
+    // batches (JPAPen::putBent / render::shared, JPAPen::Sheet / drawStripe,
+    // smoke puffs) and Strip/Fan batches use the full PICA200 clip guard.
     if (e.indices) {
-        for (u32 i = 0; i < e.count; ++i)
-            if (!vertexFinite(e.indices[i])) return;
+        if (e.hardwareClip) {
+            for (u32 i = 0; i < e.count; ++i)
+                if (!vertexFinite(e.indices[i])) return;
+        } else {
+            for (u32 i = 0; i < e.count; ++i)
+                if (!vertexSafe(e.indices[i])) return;
+        }
     } else if (e.primitive == Primitive::Strip || e.primitive == Primitive::Fan) {
         for (u32 i = 0; i < e.count; ++i)
-            if (!vertexFinite(i)) return;
+            if (!vertexSafe(i)) return;
     }
 
     surface(*e.surface, step, true);
