@@ -146,7 +146,7 @@ void present() {
     gSwap ^= 1;
     const bool stereo = gStereo[gPending] && gHasStereo;
     const void* const right = stereo ? gLcdRight[gPending] : gLcd[gPending];
-    const u32 mode = GSP_BGR8_OES | (gHasStereo ? BIT(5) : BIT(6)) | (3u << 8);
+    const u32 mode = GSP_BGR8_OES | (gHasStereo ? BIT(5) : BIT(6)) | (1u << 8);
     gspPresentBuffer(GSP_SCREEN_TOP, gSwap, gLcd[gPending], right, kScreenHeight * 3, mode);
 }
 
@@ -360,15 +360,15 @@ bool start(void (*report)(const char*)) {
     constexpr std::size_t kOutlineBytes = 256 * 512 * 2;
     if (!(gOutlines = vramAlloc(kOutlineBytes))) return false;
     for (void*& p : gLcd)
-        if (!(p = vramAlloc(kLcdBytes))) return false;
+        if (!(p = linearMemAlign(kLcdBytes, 128))) return false;
     gHasStereo = true;
     for (unsigned i = 0; i < kLcdBuffers; ++i) {
         gStereo[i] = false;
-        if (!(gLcdRight[i] = vramAlloc(kLcdBytes))) gHasStereo = false;
+        if (!(gLcdRight[i] = linearMemAlign(kLcdBytes, 128))) gHasStereo = false;
     }
     if (!gHasStereo) {
         for (void*& p : gLcdRight)
-            if (p) vramFree(p), p = nullptr;
+            if (p) linearFree(p), p = nullptr;
     }
     gFree = (1u << kLcdBuffers) - 1;
     gScreen = {osConvertVirtToPhys(gColor), osConvertVirtToPhys(gDepth), kRow, kScreenWidth};
@@ -404,9 +404,10 @@ bool start(void (*report)(const char*)) {
 void stop() {
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, nullptr, nullptr, false);
     for (const u32 e : kJobEnds) gspSetEventCallback(GSPGPU_Event(e), nullptr, nullptr, false);
-    for (void*& p : gLcd) vramFree(p), p = nullptr;
+    for (void*& p : gLcd)
+        if (p) linearFree(p), p = nullptr;
     for (void*& p : gLcdRight)
-        if (p) vramFree(p), p = nullptr;
+        if (p) linearFree(p), p = nullptr;
     gHasStereo = false;
     vramFree(gCopy[0]), vramFree(gCopy[1]);
     for (void*& p : gCopy) p = nullptr;

@@ -344,20 +344,32 @@ void buildBoth(Painter& painter, const Record& r) {
     const u64 start = svcGetSystemTick();
     static Count counts[2];
     const bool stereo = r.stereo > 0.f;
-    if (stereo) painter.paintStereo(r, r.stereo, words[0], words[1], counts);
-    else painter.paintBoth(r, words[0], words[1], counts);
-    const float buildMs = float(double(svcGetSystemTick() - start) / kTicksPerMs) / (stereo ? 1 : 2);
+    if (stereo) {
+        for (unsigned part = 0; part < 2; ++part) {
+            counts[part] = painter.paint(r, false, !part, words[part], part ? r.stereo : -r.stereo);
+            audit(counts[part]);
+            device::flush(words[part].data(), words[part].size() * 4);
+            const float buildMs = part ? float(double(svcGetSystemTick() - start) / kTicksPerMs) : 0.f;
+            const device::EyeTransfer eye = part ? device::EyeTransfer::Right : device::EyeTransfer::Left;
+            device::submit(r.firstPicture + part, gVideo->loads(), gVideo->loadCount(), counts[part].part, counts[part].parts, r.firstQuestion, part ? r.questions : 0, buildMs, eye);
+        }
+        gBuilding.store(false, std::memory_order_relaxed);
+        if (counts[0].overflow || counts[1].overflow) ++gLost;
+        gCount = counts[1];
+        return;
+    }
+    painter.paintBoth(r, words[0], words[1], counts);
+    const float buildMs = float(double(svcGetSystemTick() - start) / kTicksPerMs) / 2; // Of each
     gBuilding.store(false, std::memory_order_relaxed);
-    if (counts[0].overflow) ++gLost;
+    if (counts[0].overflow || counts[1].overflow) ++gLost;
     gCount = counts[1];
     // What is brought into the GPU's own memory comes before the first of the two.
     for (unsigned part = 0; part < 2; ++part) {
         audit(counts[part]);
         device::flush(words[part].data(), words[part].size() * 4);
-        const device::EyeTransfer eye = stereo ? (part ? device::EyeTransfer::Right : device::EyeTransfer::Left) : device::EyeTransfer::Single;
-        device::submit(r.firstPicture + part, gVideo->loads(), part ? 0 : gVideo->loadCount(), counts[part].part, counts[part].parts, r.firstQuestion, part ? r.questions : 0, buildMs, eye);
+        device::submit(r.firstPicture + part, gVideo->loads(), part ? 0 : gVideo->loadCount(), counts[part].part, counts[part].parts, r.firstQuestion, part ? r.questions : 0, buildMs);
     }
-    if (!stereo) checkPairs(painter, r, words);
+    checkPairs(painter, r, words);
 }
 
 void work(void*) {

@@ -43,12 +43,11 @@ class Painter {
 public:
     explicit Painter(const Fixed& fixed) : fixed_(fixed), made_(kMade), state_(kMade) {}
     // `halfway`: the moment between the last step and this one, instead of this one. `first`: the step's first picture.
-    Count paint(const Record& record, bool halfway, bool first, Words& out);
+    // `stereoEye`: 0 for 2D, negative for left eye, positive for right eye (magnitude = 3D slider 0..1).
+    Count paint(const Record& record, bool halfway, bool first, Words& out, float stereoEye = 0.f);
     // Both pictures of a step from one walk over its entries: the lists differ in little more than matrices. A mesh is in
     // both if either picture shows it.
     void paintBoth(const Record& record, Words& halfway, Words& now, Count (&counts)[2]);
-    // Left and right eye pictures of a stereoscopic 3D frame from one walk over the step's entries.
-    void paintStereo(const Record& record, float stereo, Words& left, Words& right, Count (&counts)[2]);
     static constexpr unsigned kNotes = 2048;
     VideoMemory& video() { return video_; }
 #ifdef WW_CHECK_PAIRS
