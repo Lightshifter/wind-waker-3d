@@ -1792,6 +1792,7 @@ void Painter::palette(const Front* const* m, unsigned count, bool differs) {
 }
 
 void Painter::indexed(u32 at, u32 count, bool strip) {
+    if (!count) return;
     constexpr auto h = [](unsigned r, unsigned mask = 15) { return u32(mask << 16 | r); };
     const u32 words[]{
         strip ? 0x100u : 0x300u, h(reg::PrimitiveConfig, 2),
@@ -1816,6 +1817,7 @@ void Painter::indexed(u32 at, u32 count, bool strip) {
 }
 
 void Painter::arrays(unsigned primitive, u32 count) {
+    if (!count) return;
     constexpr auto h = [](unsigned r, unsigned mask = 15) { return u32(mask << 16 | r); };
     const u32 words[]{
         primitive, h(reg::PrimitiveConfig, 2),
@@ -1999,10 +2001,49 @@ void Painter::copies(const MeshEntry& e) {
 }
 
 void Painter::batch(const BatchEntry& e) {
+    if (!e.count || !e.vertices) return;
     static constexpr float step[2]{1, 1}, origin[3]{};
     Front spare;
     u8 state = 0;
     const Front* m = inFront(*e.pose, 0, spare, state);
+
+    // PICA200 hardware clip guard (ported from twilight-princess-3d):
+    // Real 3DS PICA200 hangs P3D when CPU-built triangles/quads (e.g. close-up
+    // jump-slash impact starburst particles) have NaN/Inf vertices, vertices
+    // behind the near plane (w < 1/1024), or screen coordinates exceeding
+    // |x|,|y| <= 8*w (overflowing PICA200's 12.4 fixed-point +/-2048 px range).
+    const bool persp0 = isPerspective(moment_[0].projection);
+    const bool checkSecond = moments_ == 2 && isPerspective(moment_[1].projection);
+    const auto* base = static_cast<const u8*>(e.vertices);
+    const auto vertexSafe = [&](u32 idx) -> bool {
+        float pos[3];
+        std::memcpy(pos, base + std::size_t(idx) * e.stride, sizeof pos);
+        if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2])) return false;
+        const auto checkClip = [&](const Matrix& mv, const float (&p)[4][4]) -> bool {
+            const float ex = mv.m[0][0] * pos[0] + mv.m[0][1] * pos[1] + mv.m[0][2] * pos[2] + mv.m[0][3];
+            const float ey = mv.m[1][0] * pos[0] + mv.m[1][1] * pos[1] + mv.m[1][2] * pos[2] + mv.m[1][3];
+            const float ez = mv.m[2][0] * pos[0] + mv.m[2][1] * pos[1] + mv.m[2][2] * pos[2] + mv.m[2][3];
+            const float cx = p[0][0] * ex + p[0][1] * ey + p[0][2] * ez + p[0][3];
+            const float cy = p[1][0] * ex + p[1][1] * ey + p[1][2] * ez + p[1][3];
+            const float cw = p[3][0] * ex + p[3][1] * ey + p[3][2] * ez + p[3][3];
+            constexpr float kClipMinW = 1.0f / 1024.0f;
+            constexpr float kClipGuard = 8.0f;
+            return std::isfinite(cx) && std::isfinite(cy) && std::isfinite(cw) &&
+                   cw >= kClipMinW && std::fabs(cx) <= kClipGuard * cw && std::fabs(cy) <= kClipGuard * cw;
+        };
+        if (persp0 && !checkClip(m->m[0], moment_[0].projection)) return false;
+        if (checkSecond && !checkClip((state & Differs) ? m->m[1] : m->m[0], moment_[1].projection)) return false;
+        return true;
+    };
+
+    if (e.indices) {
+        for (u32 i = 0; i < e.count; ++i)
+            if (!vertexSafe(e.indices[i])) return;
+    } else if (e.primitive == Primitive::Strip || e.primitive == Primitive::Fan) {
+        for (u32 i = 0; i < e.count; ++i)
+            if (!vertexSafe(i)) return;
+    }
+
     surface(*e.surface, step, true);
     if (measures_) measured(*e.surface, *e.pose, 0, origin);
     switches(state & Odd);
@@ -2011,17 +2052,56 @@ void Painter::batch(const BatchEntry& e) {
     palette(&m, 1, state & Differs);
     if (e.indices) return indexed(device::physical(e.indices), e.count, false);
     switch (e.primitive) {
-    case Primitive::Triangles: arrays(0, e.count); break;
+    case Primitive::Triangles: {
+        const u32 tris = e.count / 3;
+        u32 runStart = 0;
+        bool moved = false;
+        const auto flushTris = [&](u32 start, u32 end) {
+            if (end <= start) return;
+            if (!w_->room(kGroupRoom)) { count_.overflow = true; return; }
+            if (start || moved) {
+                vertices(device::physical(base + std::size_t(start) * 3 * e.stride), e.flags, e.stride);
+                moved = true;
+            }
+            arrays(0, (end - start) * 3);
+        };
+        for (u32 t = 0; t < tris; ++t) {
+            const u32 v0 = t * 3;
+            if (!vertexSafe(v0) || !vertexSafe(v0 + 1) || !vertexSafe(v0 + 2)) {
+                flushTris(runStart, t);
+                runStart = t + 1;
+            }
+        }
+        flushTris(runStart, tris);
+        break;
+    }
     case Primitive::Strip: arrays(0x100, e.count); break;
     case Primitive::Fan: arrays(0x200, e.count); break;
-    case Primitive::Quads:
-        for (u32 done = 0; done < e.count; done += 4 * kQuads) {
-            const u32 part = std::min<u32>(e.count - done, 4 * kQuads);
-            if (!w_->room(kGroupRoom)) { count_.overflow = true; return; }
-            if (done) vertices(device::physical(static_cast<const u8*>(e.vertices) + done * e.stride), e.flags, e.stride);
-            indexed(device::physical(fixed_.quads), part / 4 * 6, false);
+    case Primitive::Quads: {
+        const u32 quads = e.count / 4;
+        u32 runStart = 0;
+        bool moved = false;
+        const auto flushQuads = [&](u32 start, u32 end) {
+            for (u32 q = start; q < end; q += kQuads) {
+                const u32 part = std::min<u32>(end - q, kQuads);
+                if (!w_->room(kGroupRoom)) { count_.overflow = true; return; }
+                if (q || moved) {
+                    vertices(device::physical(base + std::size_t(q) * 4 * e.stride), e.flags, e.stride);
+                    moved = true;
+                }
+                indexed(device::physical(fixed_.quads), part * 6, false);
+            }
+        };
+        for (u32 q = 0; q < quads; ++q) {
+            const u32 v0 = q * 4;
+            if (!vertexSafe(v0) || !vertexSafe(v0 + 1) || !vertexSafe(v0 + 2) || !vertexSafe(v0 + 3)) {
+                flushQuads(runStart, q);
+                runStart = q + 1;
+            }
         }
+        flushQuads(runStart, quads);
         break;
+    }
     }
 }
 

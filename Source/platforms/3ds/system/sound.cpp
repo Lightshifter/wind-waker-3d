@@ -92,7 +92,7 @@ bool gRunning;
 Thread gPlayer;
 
 // The 3DS's own sound chip plays a queue of blocks. Three wait in it: 50 ms, in which the game may be late.
-constexpr unsigned kQueue = 3, kMostSamples = 1024;
+constexpr unsigned kQueue = 6, kMostSamples = 1024;
 ndspWaveBuf gQueue[kQueue];
 s16* gRoom;
 LightEvent gPlayed;
@@ -379,7 +379,10 @@ AIDCallback AIRegisterDMACallback(AIDCallback callback) {
 void AIInitDMA(uintptr_t from, u32 length) { gBlock = reinterpret_cast<const s16*>(from), gBlockBytes = length; }
 void AIStartDMA(void) {
     gRunning = true;
-    if (!gPlayer) gPlayer = threadCreate(play, nullptr, 16 * 1024, 0x1A, 0, true);
+    if (!gPlayer) {
+        if (!os::old3ds()) gPlayer = threadCreate(play, nullptr, 16 * 1024, 0x18, 3, true);
+        if (!gPlayer) gPlayer = threadCreate(play, nullptr, 16 * 1024, 0x1A, 0, true);
+    }
 }
 void AIStopDMA(void) { gRunning = false; }
 void AISetDSPSampleRate(u32 r) { gRate = r; }
@@ -406,7 +409,8 @@ void DspBoot(DSPCallback onMail) {
     if (gChip || (os::old3ds() && mixer::oldSchedule() == mixer::OldSchedule::Local)) return;
     LightSemaphore_Init(&gAsked, 0, 4);
     LightSemaphore_Init(&gGroups, 0, 16);
-    gChip = threadCreate(chip, nullptr, 16 * 1024, 0x18, os::old3ds() ? 1 : 2, true);
+    if (!os::old3ds()) gChip = threadCreate(chip, nullptr, 16 * 1024, 0x18, 3, true);
+    if (!gChip) gChip = threadCreate(chip, nullptr, 16 * 1024, 0x18, os::old3ds() ? 1 : 2, true);
     if (!gChip) {
         mixer::setOldSchedule(mixer::OldSchedule::Local);
         port::log("sound: using synchronous mixing\n");
