@@ -24,7 +24,6 @@ namespace {
 constexpr unsigned kLcdBuffers = 3;
 constexpr unsigned kRow = 256;       // Pixels in a row of the buffers drawn into (the LCD's columns: 240)
 constexpr std::size_t kBufferBytes = kRow * kScreenWidth * 4;
-constexpr std::size_t kTextureBufferBytes = kRow * 512 * 4; // Full 256x512 power-of-two texture footprint
 constexpr std::size_t kLcdBytes = kScreenHeight * kScreenWidth * 3;
 constexpr std::size_t kCopyBytes[kCopies]{128 * 256 * 4, 256 * 512 * 4, 256 * 512 * 4};
 constexpr double kTicksPerMs = 268111.856;
@@ -350,18 +349,19 @@ bool start(void (*report)(const char*)) {
     gTimes = {};
     gLinearPhysical = osConvertVirtToPhys(reinterpret_cast<void*>(__ctru_linear_heap));
     // The two buffers a pixel is written to at once lie in different banks of the memory.
-    // Reserve the full 256x512 texture footprint so binding gColor/gDepth as a power-of-two texture never overlaps
-    // adjacent VRAM allocations (such as gCopy[0]), while keeping gCopy[0] and gOutlines in Bank A (opposite gDepth).
-    gColor = vramAllocAt(kTextureBufferBytes, VRAM_ALLOC_A);
-    gDepth = vramAllocAt(kTextureBufferBytes, VRAM_ALLOC_B);
+    gColor = vramAllocAt(kBufferBytes, VRAM_ALLOC_A);
+    gDepth = vramAllocAt(kBufferBytes, VRAM_ALLOC_B);
     if (!gColor || !gDepth) return false;
+    // Place gOutlines (256 KB) before gCopy[0] (128 KB) in Bank A so gCopy[0] starts at +656 KB,
+    // completely past gColor's 256x512 (512 KB) texture footprint during drawCopy, while keeping
+    // gColor/gDepth at kBufferBytes (400 KB) and preserving the exact bank totals and VideoMemory headroom.
+    constexpr std::size_t kOutlineBytes = 256 * 512 * 2;
+    if (!(gOutlines = vramAllocAt(kOutlineBytes, VRAM_ALLOC_A))) return false;
     if (!(gCopy[0] = vramAllocAt(kCopyBytes[0], VRAM_ALLOC_A))) return false;
     // The two whole copies are seldom made, and lie together: a New 3DS has the sun's image in their place until then.
     static_assert(kCopies == 3 && kCopyBytes[1] + kCopyBytes[2] == kSunSize * kSunSize * 4);
     if (!(gCopy[1] = vramMemAlign(kCopyBytes[1] + kCopyBytes[2], 128))) return false;
     gCopy[2] = static_cast<u8*>(gCopy[1]) + kCopyBytes[1];
-    constexpr std::size_t kOutlineBytes = 256 * 512 * 2;
-    if (!(gOutlines = vramAlloc(kOutlineBytes))) return false;
     for (void*& p : gLcd)
         if (!(p = linearMemAlign(kLcdBytes, 128))) return false;
     gHasStereo = true;
