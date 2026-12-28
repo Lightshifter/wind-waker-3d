@@ -34,13 +34,27 @@ typedef enum PcQol {
 #define PC_QOL_SAIL_BRISK 2
 #define PC_QOL_SAIL_WIND 3
 
-/* 0: the original game. */
+/* WWHD / BetterWW save-compatible QoL switches enabled for this build. */
 static inline int pc_qol(PcQol which) {
-    (void)which;
-    return 0;
+    switch (which) {
+    case PC_QOL_INSTANT_TEXT:
+    case PC_QOL_FAST_ROLL:
+    case PC_QOL_FAST_BLOCKS:
+    case PC_QOL_FAST_GRAPPLE:
+    case PC_QOL_FAST_CLIMB:
+    case PC_QOL_FAST_BALLAD:
+    case PC_QOL_TINGLE_CHESTS:
+    case PC_QOL_SWING_TURN:
+    case PC_QOL_NO_SONG_REPLAY:
+        return 1;
+    case PC_QOL_SAIL:
+        return PC_QOL_SAIL_SWIFT;
+    default:
+        return 0;
+    }
 }
 static inline int pc_qol_fast_sail(void) {
-    return 0;
+    return PC_QOL_SAIL_SWIFT;
 }
 
 #ifdef __cplusplus

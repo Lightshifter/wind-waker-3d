@@ -606,6 +606,8 @@ void JAIZelBasic::heartGaugeOn() {
 
 /* 802A2F54-802A3058       .text processHeartGaugeSound__11JAIZelBasicFv */
 void JAIZelBasic::processHeartGaugeSound() {
+    // QoL: mute repetitive low-health warning beep (JA_SE_ALMOST_DIE_ALERM_1/2/3)
+    return;
     if (!dComIfGp_event_runCheck() && field_0x0040 != 0) {
         if (field_0x0034 != 0 && field_0x0206 == 0) {
             if (field_0x0034 <= 2) {

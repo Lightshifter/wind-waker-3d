@@ -21,7 +21,7 @@ public:
     u16 getRupeeMax() {
         switch (mWalletSize) {
         case 0:
-            return 200;
+            return 500; // WWHD QoL: 500-Rupee starting wallet (was 200)
         case 1:
             return 1000;
         case 2:

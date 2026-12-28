@@ -5276,7 +5276,7 @@ void dMeter_rupyMove(sub_meter_class* i_Meter) {
         int targetRupees = (dComIfGs_getRupee() + dComIfGp_getItemRupeeCount());
         int maxRupees;
         if (dComIfGs_getWalletSize() == 0) {
-            maxRupees = 200;
+            maxRupees = 500; // WWHD QoL: 500-Rupee starting wallet (was 200)
         } else if (dComIfGs_getWalletSize() == 1) {
             maxRupees = 1000;
         } else {
