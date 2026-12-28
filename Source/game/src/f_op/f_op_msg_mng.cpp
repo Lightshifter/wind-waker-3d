@@ -3689,8 +3689,8 @@ void fopMsgM_msgDataProc_c::stringSet() {
                         0xB40000FF,
                         0x008282FF,
                         0x0000AAFF,
-                        0xF0F01EFF,
-                        0x82FFFFFF,
+                        0xB44000FF,  // was bright yellow 0xF0F01E; dark burnt orange on light boxes
+                        0x006878FF,  // was pale cyan 0x82FFFF; deep teal on light boxes
                         0x6400FFFF,
                         0x505050FF,
                         0xFFB400FF,
@@ -3709,8 +3709,8 @@ void fopMsgM_msgDataProc_c::stringSet() {
                                 0xB4000000,
                                 0x00828200,
                                 0x0000AA00,
-                                0xF0F01E00,
-                                0x82FFFF00,
+                                0xB4400000,  // was bright yellow 0xF0F01E; dark burnt orange on light parchment
+                                0x00687800,  // was pale cyan 0x82FFFF; deep teal on light parchment
                                 0x6400FF00,
                                 0x50505000,
                                 0xFFB40000,
@@ -3729,8 +3729,8 @@ void fopMsgM_msgDataProc_c::stringSet() {
                                 0xB40000FF,
                                 0x008282FF,
                                 0x0000AAFF,
-                                0xE67D0FFF,
-                                0x82FFFFFF,
+                                0xB44000FF,  // was orange-yellow 0xE67D0F; dark burnt orange on light boxes
+                                0x006878FF,  // was pale cyan 0x82FFFF; deep teal on light boxes
                                 0x6400FFFF,
                                 0x3C3C3CFF,
                                 0xFFB400FF,

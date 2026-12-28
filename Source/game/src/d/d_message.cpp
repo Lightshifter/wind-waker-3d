@@ -45,8 +45,8 @@ void dMsg2_value_init(sub_msg2_class* i_Msg, u8 i_index) {
         0xB4000000,
         0x82828200,
         0x0000AA00,
-        0xF0F01E00,
-        0x82FFFF00,
+        0xB4400000,  // was bright yellow 0xF0F01E; dark burnt orange on light parchment
+        0x00687800,  // was pale cyan 0x82FFFF; deep teal on light parchment
         0x6400FF00,
         0x50505000,
         0xFFB40000,
