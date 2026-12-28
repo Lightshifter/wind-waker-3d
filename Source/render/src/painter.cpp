@@ -513,7 +513,7 @@ void Painter::image(unsigned unit, const Image& t, unsigned kind) {
 
 const Image& Painter::imageOf(const Surface& s, unsigned u, bool ramp) const {
     const Image* t = ramp ? (hd_.slowFog && cellX_ < 0 ? fixed_.slowRamp : fixed_.fogRamp) : s.image[u];
-    if (t && t->flags & ImageFrame) return *(hd_.reach > 0 && fixed_.sun && t->picture == u8(Copy::Depth) ? fixed_.picture : fixed_.copies)[t->picture];
+    if (t && t->flags & ImageFrame) return *(fixed_.sun && t->picture == u8(Copy::Depth) ? fixed_.picture : fixed_.copies)[t->picture];
     if (!t || !t->data) return *fixed_.white;
     // An address that is not a multiple of 128 stops the GPU for good, until the console is started again.
     if ((reinterpret_cast<std::uintptr_t>(t) + t->data) % native::kGpuAlign) {
@@ -2391,7 +2391,7 @@ const Entry* Painter::copy(const CopyEntry& c, bool consecutive) {
     covers_[unsigned(c.copy)] = {(height - rim) / 256 - c.y * up, -c.height * up, 1 - c.x * across, -c.width * across,
                                  (height - std::max(rim, 0.5f)) / 256, 1 - (width - std::max(rim, 0.5f)) / 512, c.width, c.height};
     // The depth itself can be read where nothing changes it: what shows it only compares (m_Do_graphic.cpp, drawFar).
-    if (c.copy == Copy::Depth && !c.keep && cellX_ < 0 && hd_.reach > 0 && fixed_.sun) {
+    if (c.copy == Copy::Depth && !c.keep && cellX_ < 0 && fixed_.sun) {
         w_->one(reg::PictureFlush, 1);
         w_->one(reg::UnitConfig, 1u << 16, 4);
         return nullptr;

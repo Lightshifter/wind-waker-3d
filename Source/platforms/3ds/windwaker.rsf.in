@@ -109,6 +109,7 @@ AccessControlInfo:
     - hid:USER
     - ir:rst
     - dsp::DSP
+    - mcu::HWC
     - ptm:u
     - ptm:sysm   # osSetSpeedupEnable
     - soc:U      # Test builds: tells forge.test on the Mac that the program is alive

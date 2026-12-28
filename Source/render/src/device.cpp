@@ -351,11 +351,11 @@ bool start(void (*report)(const char*)) {
     gLinearPhysical = osConvertVirtToPhys(reinterpret_cast<void*>(__ctru_linear_heap));
     // The two buffers a pixel is written to at once lie in different banks of the memory.
     // Reserve the full 256x512 texture footprint so binding gColor/gDepth as a power-of-two texture never overlaps
-    // adjacent VRAM allocations, and place gCopy[0] in Bank B so drawCopy(Copy::Soft) reads Bank A and writes Bank B.
+    // adjacent VRAM allocations (such as gCopy[0]), while keeping gCopy[0] and gOutlines in Bank A (opposite gDepth).
     gColor = vramAllocAt(kTextureBufferBytes, VRAM_ALLOC_A);
     gDepth = vramAllocAt(kTextureBufferBytes, VRAM_ALLOC_B);
     if (!gColor || !gDepth) return false;
-    if (!(gCopy[0] = vramAllocAt(kCopyBytes[0], VRAM_ALLOC_B))) return false;
+    if (!(gCopy[0] = vramAllocAt(kCopyBytes[0], VRAM_ALLOC_A))) return false;
     // The two whole copies are seldom made, and lie together: a New 3DS has the sun's image in their place until then.
     static_assert(kCopies == 3 && kCopyBytes[1] + kCopyBytes[2] == kSunSize * kSunSize * 4);
     if (!(gCopy[1] = vramMemAlign(kCopyBytes[1] + kCopyBytes[2], 128))) return false;

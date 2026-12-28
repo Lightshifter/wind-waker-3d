@@ -215,6 +215,8 @@ void paint(void*) {
         const bool moved = repaint && !overlay && !cover && !tint && !panel::effect.alpha &&
 #ifndef WW_GAMEPAD_HD
             panel::frame.fps == panel::posted.fps &&
+            panel::frame.battery == panel::posted.battery &&
+            panel::frame.charging == panel::posted.charging &&
 #endif
             panel::sameMapPage(panel::frame, panel::posted) &&
             panel::moveMap(panel::frame.local, panel::posted.local);
