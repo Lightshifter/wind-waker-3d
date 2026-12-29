@@ -16,6 +16,9 @@
 #include "d/d_kankyo_wether.h"
 #include "d/d_camera.h"
 #include "d/d_detect.h"
+#if TARGET_PC
+#include "pc/pc_controls.h"
+#endif
 
 class daNpc_Md_HIO2_c : public JORReflexible {
 public:
@@ -3349,6 +3352,48 @@ BOOL daNpc_Md_c::landPlayerAction(void*) {
     return TRUE;
 }
 
+#if TARGET_PC
+static bool sMdMirrorGyroActive = false;
+static f32 sMdMirrorGyroX = 0.0f;
+static f32 sMdMirrorGyroY = 0.0f;
+
+static void resetMdMirrorGyro() {
+    sMdMirrorGyroActive = false;
+    sMdMirrorGyroX = 0.0f;
+    sMdMirrorGyroY = 0.0f;
+}
+
+static void accumMdMirrorGyro(f32* acc, f32 delta, f32 stick, f32 minAng, f32 maxAng) {
+    if (delta == 0.0f) {
+        return;
+    }
+    f32 cur = stick + *acc;
+    if ((cur >= maxAng && delta > 0.0f) || (cur <= minAng && delta < 0.0f)) {
+        return;
+    }
+    *acc += delta;
+    if (stick + *acc > maxAng) {
+        *acc = maxAng - stick;
+    } else if (stick + *acc < minAng) {
+        *acc = minAng - stick;
+    }
+    if (*acc > maxAng) {
+        *acc = maxAng;
+    } else if (*acc < minAng) {
+        *acc = minAng;
+    }
+}
+
+static s16 clampMdMirrorAngle(f32 val, f32 minAng, f32 maxAng) {
+    if (val > maxAng) {
+        val = maxAng;
+    } else if (val < minAng) {
+        val = minAng;
+    }
+    return (s16)val;
+}
+#endif
+
 /* 0000A698-0000A8D0       .text mkamaePlayerAction__10daNpc_Md_cFPv */
 BOOL daNpc_Md_c::mkamaePlayerAction(void*) {
     if (mActionStatus == ACTION_STARTING) {
@@ -3361,8 +3406,14 @@ BOOL daNpc_Md_c::mkamaePlayerAction(void*) {
         speedF = 0.0f;
         speed.y = 0.0f;
         mAcchCir[1].SetWall(60.0f, 20.0f);
+#if TARGET_PC
+        resetMdMirrorGyro();
+#endif
         mActionStatus++; // ACTION_ONGOING_1
     } else if (mActionStatus == ACTION_ENDING) {
+#if TARGET_PC
+        resetMdMirrorGyro();
+#endif
         offMirror();
     } else {
         if (mActionStatus == ACTION_ONGOING_1) {
@@ -3370,10 +3421,16 @@ BOOL daNpc_Md_c::mkamaePlayerAction(void*) {
                 speedF = 0.0f;
                 setAnm(0x20);
                 onMirror();
+#if TARGET_PC
+                resetMdMirrorGyro();
+#endif
                 mActionStatus++; // ACTION_ONGOING_2
             }
         } else if (mActionStatus == ACTION_ONGOING_2) {
             if (mirrorCancelCheck() || !isLightBodyHit()) {
+#if TARGET_PC
+                resetMdMirrorGyro();
+#endif
                 setAnm(0x21);
                 m312A = 0;
                 offMirror();
@@ -3387,7 +3444,39 @@ BOOL daNpc_Md_c::mkamaePlayerAction(void*) {
                     m311A = 0;
                     m310C = 0.0f;
                 }
+#if TARGET_PC
+                s16 relAng = m311A - shape_angle.y;
+                f32 fVar1 = l_HIO.m034.m04 * (m310C * cM_scos(relAng));
+                f32 dVar6 = l_HIO.m034.m08 * (m310C * cM_ssin(relAng));
+                f32 stickX = (fVar1 < 0.0f) ? (l_HIO.m034.m20 * fVar1) : (l_HIO.m034.m1E * fVar1);
+                f32 stickY = l_HIO.m034.m22 * dVar6;
+                s16 targetX = (s16)stickX;
+                s16 targetY = (s16)stickY;
+                if (!sMdMirrorGyroActive) {
+                    sMdMirrorGyroActive = true;
+                    sMdMirrorGyroX = 0.0f;
+                    sMdMirrorGyroY = 0.0f;
+                    pc_aim_gyro_reset();
+                } else {
+                    const f32 minX = -(f32)l_HIO.m034.m20 * l_HIO.m034.m04;
+                    const f32 maxX = (f32)l_HIO.m034.m1E * l_HIO.m034.m04;
+                    const f32 minY = -(f32)l_HIO.m034.m22 * l_HIO.m034.m08;
+                    const f32 maxY = (f32)l_HIO.m034.m22 * l_HIO.m034.m08;
+                    f32 gyroYaw = 0.0f;
+                    f32 gyroPitch = 0.0f;
+                    if (pc_aim_gyro_turn(0, &gyroYaw, &gyroPitch)) {
+                        const f32 kDegToS16 = 65536.0f / 360.0f;
+                        accumMdMirrorGyro(&sMdMirrorGyroX, -gyroPitch * kDegToS16, stickX, minX, maxX);
+                        accumMdMirrorGyro(&sMdMirrorGyroY, gyroYaw * kDegToS16, stickY, minY, maxY);
+                    }
+                    targetX = clampMdMirrorAngle(stickX + sMdMirrorGyroX, minX, maxX);
+                    targetY = clampMdMirrorAngle(stickY + sMdMirrorGyroY, minY, maxY);
+                }
+                cLib_addCalcAngleS(&m3114, targetX, 4, 0xc00, 0x180);
+                cLib_addCalcAngleS(&m3116, targetY, 4, 0xc00, 0x180);
+#else
                 lookBackWaist(m311A, m310C);
+#endif
             }
         } else if (m312A != 0) {
             setPlayerAction(&daNpc_Md_c::waitPlayerAction);

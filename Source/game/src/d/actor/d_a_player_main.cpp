@@ -34,6 +34,7 @@
 #include "m_Do/m_Do_lib.h"
 #if TARGET_PC
 #include "helpers/endian.h"
+#include "pc/pc_controls.h"
 #include "pc/pc_qol.h"
 #endif
 #include "d/d_material.h"
@@ -6440,6 +6441,48 @@ BOOL daPy_lk_c::procSideStepLand() {
     return true;
 }
 
+#if TARGET_PC
+static bool sMirrorGyroActive = false;
+static f32 sMirrorGyroX = 0.0f;
+static f32 sMirrorGyroY = 0.0f;
+
+static void resetMirrorGyro() {
+    sMirrorGyroActive = false;
+    sMirrorGyroX = 0.0f;
+    sMirrorGyroY = 0.0f;
+}
+
+static void accumMirrorGyro(f32* acc, f32 delta, f32 stick, f32 minAng, f32 maxAng) {
+    if (delta == 0.0f) {
+        return;
+    }
+    f32 cur = stick + *acc;
+    if ((cur >= maxAng && delta > 0.0f) || (cur <= minAng && delta < 0.0f)) {
+        return;
+    }
+    *acc += delta;
+    if (stick + *acc > maxAng) {
+        *acc = maxAng - stick;
+    } else if (stick + *acc < minAng) {
+        *acc = minAng - stick;
+    }
+    if (*acc > maxAng) {
+        *acc = maxAng;
+    } else if (*acc < minAng) {
+        *acc = minAng;
+    }
+}
+
+static s16 clampMirrorAngle(f32 val, f32 minAng, f32 maxAng) {
+    if (val > maxAng) {
+        val = maxAng;
+    } else if (val < minAng) {
+        val = minAng;
+    }
+    return (s16)val;
+}
+#endif
+
 /* 80113D30-80113DBC       .text procCrouchDefense_init__9daPy_lk_cFv */
 BOOL daPy_lk_c::procCrouchDefense_init() {
     commonProcInit(daPyProc_CROUCH_DEFENSE_e);
@@ -6448,6 +6491,9 @@ BOOL daPy_lk_c::procCrouchDefense_init() {
     current.angle.y = shape_angle.y;
     mProcVar2.m34D4 = 0;
     dComIfGp_setPlayerStatus1(0, daPyStts1_UNK80000_e);
+#if TARGET_PC
+    resetMirrorGyro();
+#endif
     return true;
 }
 
@@ -6457,28 +6503,61 @@ BOOL daPy_lk_c::procCrouchDefense() {
     if (dCam_getBody()->ChangeModeOK(4) && current.pos.y >= mWaterY) {
         onResetFlg0(daPyRFlg0_SUBJECT_ACCEPT);
         if (dComIfGp_checkCameraAttentionStatus(mCameraInfoIdx, dCamAttnStts_00001000_e) && !dComIfGp_event_runCheck()) {
+#if TARGET_PC
+            resetMirrorGyro();
+#endif
             return procSubjectivity_init(TRUE);
         }
     }
     cLib_addCalc(&mNormalSpeed, 0.0f, m_HIO->mMove.m.field_0x24, m_HIO->mMove.m.field_0x1C,
                  m_HIO->mMove.m.field_0x20);
     if (checkAttentionLock() || !spActionButton()) {
+#if TARGET_PC
+        resetMirrorGyro();
+#endif
         current.angle.y = shape_angle.y;
         mDirection = DIR_RIGHT;
         checkNextMode(0);
     } else {
         s16 uVar2 = m34E8 - shape_angle.y;
         f32 fVar1 = mStickDistance * cM_scos(uVar2);
-        s16 sVar5;
+        f32 stickX;
         if (fVar1 >= 0.0f) {
-            sVar5 = m_HIO->mCrouch.m.field_0x2 * fVar1;
+            stickX = m_HIO->mCrouch.m.field_0x2 * fVar1;
         } else {
-            sVar5 = m_HIO->mCrouch.m.field_0x0 * fVar1;
+            stickX = m_HIO->mCrouch.m.field_0x0 * fVar1;
         }
-        cLib_addCalcAngleS(&mBodyAngle.x, sVar5, 4, 0xc00, 0x180);
-        cLib_addCalcAngleS(&mBodyAngle.y,
-                           m_HIO->mCrouch.m.field_0x4 * mStickDistance * cM_ssin(uVar2), 4,
-                           0xc00, 0x180);
+        f32 stickY = m_HIO->mCrouch.m.field_0x4 * mStickDistance * cM_ssin(uVar2);
+        s16 targetX = (s16)stickX;
+        s16 targetY = (s16)stickY;
+#if TARGET_PC
+        if (checkMirrorShieldEquip() && mFanLightCps.ChkAtSet()) {
+            if (!sMirrorGyroActive) {
+                sMirrorGyroActive = true;
+                sMirrorGyroX = 0.0f;
+                sMirrorGyroY = 0.0f;
+                pc_aim_gyro_reset();
+            } else {
+                const f32 minX = -(f32)m_HIO->mCrouch.m.field_0x0;
+                const f32 maxX = (f32)m_HIO->mCrouch.m.field_0x2;
+                const f32 minY = -(f32)m_HIO->mCrouch.m.field_0x4;
+                const f32 maxY = (f32)m_HIO->mCrouch.m.field_0x4;
+                f32 gyroYaw = 0.0f;
+                f32 gyroPitch = 0.0f;
+                if (pc_aim_gyro_turn(0, &gyroYaw, &gyroPitch)) {
+                    const f32 kDegToS16 = 65536.0f / 360.0f;
+                    accumMirrorGyro(&sMirrorGyroX, -gyroPitch * kDegToS16, stickX, minX, maxX);
+                    accumMirrorGyro(&sMirrorGyroY, gyroYaw * kDegToS16, stickY, minY, maxY);
+                }
+                targetX = clampMirrorAngle(stickX + sMirrorGyroX, minX, maxX);
+                targetY = clampMirrorAngle(stickY + sMirrorGyroY, minY, maxY);
+            }
+        } else if (sMirrorGyroActive) {
+            resetMirrorGyro();
+        }
+#endif
+        cLib_addCalcAngleS(&mBodyAngle.x, targetX, 4, 0xc00, 0x180);
+        cLib_addCalcAngleS(&mBodyAngle.y, targetY, 4, 0xc00, 0x180);
     }
     return true;
 }
