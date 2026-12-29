@@ -21,6 +21,7 @@
 #include "stdio.h"
 #include "string.h"
 #include "dolphin/os/OSCache.h"
+#include "port/log.hpp"
 
 /* 8006D804-8006D824       .text __ct__11dRes_info_cFv */
 dRes_info_c::dRes_info_c()
@@ -182,6 +183,16 @@ int dRes_info_c::loadResource() {
         for (; JKRIsFileFinderAvailable(pArcFinder); pArcFinder->findNextFile()) {
             u32 resType;
             void * pRes = JKRGetResource(*pResType, pArcFinder->mEntryName, mpArchive);
+            if (pRes == NULL && pArcFinder->mEntryName != NULL && pArcFinder->mEntryName[0] == '\0') {
+                JKRArchive::SDIFileEntry* entry = mpArchive->findIdxResource(pArcFinder->mEntryFileIndex);
+                if (entry != NULL && !entry->isDirectory()) {
+                    pRes = mpArchive->fetchResource(entry, NULL);
+                    if (pRes != NULL) {
+                        port::log("resorce: fallback load for blank name in <%s.arc> idx %ld hash 0x%04x\n",
+                                  mArchiveName, (long)pArcFinder->mEntryFileIndex, (unsigned)entry->getNameHash());
+                    }
+                }
+            }
             if (pRes == NULL) {
                 OSReport_Error("<%s> res == NULL !!\n", pArcFinder->mEntryName);
                 goto next;
@@ -649,13 +660,71 @@ void* dRes_control_c::getRes(char const* pArcName, char const* resName, dRes_inf
     if (resInfo == NULL)
         return resInfo;
 
+    JKRArchive* archive = resInfo->getArchive();
     s32 fileNum = resInfo->getResNum();
     for (s32 i = 0; i < fileNum; i++) {
         if (resInfo->getRes(i) != NULL) {
             JKRArchive::SDirEntry dirEntry;
-            resInfo->getArchive()->getDirEntry(&dirEntry, i);
+            archive->getDirEntry(&dirEntry, i);
             if (strcmp(resName, dirEntry.name) == 0)
                 return resInfo->getRes(i);
+        }
+    }
+
+    // Fallback for mod-repacked RARCs whose string table entries are blank (""):
+    // 1) Match by preserved RARC name_hash on blank-named loaded entries.
+    if (resName != NULL && resName[0] != '\0') {
+        JKRArchive::CArcName arcName(resName);
+        const u16 targetHash = arcName.getHash();
+        if (targetHash != 0) {
+            for (s32 i = 0; i < fileNum; i++) {
+                if (resInfo->getRes(i) != NULL) {
+                    JKRArchive::SDirEntry dirEntry;
+                    archive->getDirEntry(&dirEntry, i);
+                    JKRArchive::SDIFileEntry* entry = archive->findIdxResource(i);
+                    if (entry != NULL && !entry->isDirectory() && dirEntry.name[0] == '\0' &&
+                        entry->getNameHash() == targetHash) {
+                        port::log("resorce: hash fallback for <%s> in <%s.arc> -> idx %ld (hash 0x%04x)\n",
+                                  resName, pArcName, (long)i, (unsigned)targetHash);
+                        return resInfo->getRes(i);
+                    }
+                }
+            }
+        }
+
+        // 2) Single-file type-directory fallback if even name_hash was zeroed (e.g. stage.dzs, event_list.dat, room.dzr).
+        u32 extType = 0;
+        const size_t len = strlen(resName);
+        if (len >= 4) {
+            const char* ext = resName + len - 4;
+            if (strcmp(ext, ".dzs") == 0 || strcmp(ext, ".DZS") == 0) extType = 'DZS ';
+            else if (strcmp(ext, ".dat") == 0 || strcmp(ext, ".DAT") == 0) extType = 'DAT ';
+            else if (strcmp(ext, ".dzr") == 0 || strcmp(ext, ".DZR") == 0) extType = 'DZR ';
+            else if (strcmp(ext, ".dzb") == 0 || strcmp(ext, ".DZB") == 0) extType = 'DZB ';
+        }
+        if (extType != 0) {
+            JKRArchive::SDIDirEntry* dir = archive->findResType(extType);
+            if (dir != NULL) {
+                s32 matchIdx = -1;
+                s32 matchCount = 0;
+                for (u32 k = 0; k < dir->num_entries; k++) {
+                    s32 idx = (s32)(dir->first_file_index + k);
+                    if (idx >= 0 && idx < fileNum && resInfo->getRes(idx) != NULL) {
+                        JKRArchive::SDirEntry dirEntry;
+                        archive->getDirEntry(&dirEntry, idx);
+                        JKRArchive::SDIFileEntry* entry = archive->findIdxResource(idx);
+                        if (entry != NULL && !entry->isDirectory() && dirEntry.name[0] == '\0') {
+                            matchIdx = idx;
+                            matchCount++;
+                        }
+                    }
+                }
+                if (matchCount == 1) {
+                    port::log("resorce: type-folder fallback for <%s> in <%s.arc> -> idx %ld\n",
+                              resName, pArcName, (long)matchIdx);
+                    return resInfo->getRes(matchIdx);
+                }
+            }
         }
     }
 

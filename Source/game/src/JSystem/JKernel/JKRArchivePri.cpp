@@ -61,7 +61,10 @@ bool JKRArchive::isSameName(JKRArchive::CArcName& name, u32 nameOffset, u16 name
     u16 hash = name.getHash();
     if (hash != nameHash)
         return false;
-    return strcmp(mStringTable + nameOffset, name.getString()) == 0;
+    const char* entryName = mStringTable + nameOffset;
+    if (entryName[0] == '\0' && name.getString()[0] != '\0' && hash != 0)
+        return true;
+    return strcmp(entryName, name.getString()) == 0;
 }
 
 /* 802B8F94-802B8FD0       .text findResType__10JKRArchiveCFUl */
