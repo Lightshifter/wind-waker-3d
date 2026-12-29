@@ -16,7 +16,9 @@ struct Values {
     bool rate = true;                // The lower screen shows the pictures per second
     bool mirrorX = false, mirrorY = false, aimMirrorY = false, aimRight = false;
     bool mono = false;
+    bool gyro = true, gyroInvert = false;  // Gyro aiming in first-person views, on by default; both its axes inverted
     int volume = kFull, music = kFull, effects = kFull;
+    int gyroSpeed = 100;             // Gyro aiming sensitivity in percent, 10 to 200
 };
 extern Values now;                   // Written between two steps of the game, read by every thread
 

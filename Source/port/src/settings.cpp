@@ -18,8 +18,9 @@ struct Switch { const char* name; bool Values::*value; };
 struct Level { const char* name; int Values::*value; };
 constexpr Switch kSwitches[]{{"original_shape", &Values::original}, {"camera_shake", &Values::shake}, {"far_blur", &Values::focus}, {"show_rate", &Values::rate}, {"hd_mode", &Values::hd},
                              {"camera_mirror_x", &Values::mirrorX}, {"camera_mirror_y", &Values::mirrorY}, {"aim_mirror_y", &Values::aimMirrorY}, {"aim_right_stick", &Values::aimRight},
-                             {"mono", &Values::mono}};
+                             {"mono", &Values::mono}, {"gyro_aim", &Values::gyro}, {"gyro_invert", &Values::gyroInvert}};
 constexpr Level kLevels[]{{"volume", &Values::volume}, {"music", &Values::music}, {"effects", &Values::effects}};
+constexpr int kGyroSlowest = 10, kGyroFastest = 200;
 constexpr double kPatience = 700;    // Milliseconds after the last change
 
 std::string gPath;
@@ -43,6 +44,7 @@ void load(const char* path) {
             if (std::sscanf(line, "%31[a-z_] = %d", word, &value) != 2) continue;
             for (const Switch& s : kSwitches) if (!std::strcmp(word, s.name)) now.*s.value = value != 0;
             for (const Level& l : kLevels) if (!std::strcmp(word, l.name)) now.*l.value = std::clamp(value, 0, kFull);
+            if (!std::strcmp(word, "gyro_sensitivity")) now.gyroSpeed = std::clamp(value, kGyroSlowest, kGyroFastest);
         }
         std::fclose(f);
         port::log("Settings: %s\n", name.c_str());
@@ -60,6 +62,7 @@ void keep(bool atOnce) {
     int size = 0;
     for (const Switch& s : kSwitches) size += std::snprintf(text + size, sizeof text - size, "%s = %d\n", s.name, int(now.*s.value));
     for (const Level& l : kLevels) size += std::snprintf(text + size, sizeof text - size, "%s = %d\n", l.name, now.*l.value);
+    size += std::snprintf(text + size, sizeof text - size, "gyro_sensitivity = %d\n", now.gyroSpeed);
     const std::string fresh = gPath + ".new";
     std::FILE* f = std::fopen(fresh.c_str(), "wb");
     bool good = f && std::fwrite(text, 1, std::size_t(size), f) == std::size_t(size);
@@ -85,4 +88,27 @@ int pc_aim_invert_y(void) { return settings::now.aimMirrorY; }
 int pc_camera_shake(void) { return settings::now.shake; }
 int pc_dof_enabled(void) { return settings::now.focus; }
 float pc_sound_level(int effects) { return settings::loudness(effects ? settings::now.effects : settings::now.music); }
+
+}
+
+// Gyro aiming (platforms/3ds/system/gyro_aim_ctru.cpp): radians, yaw positive to the left, pitch positive down.
+namespace dusk::native {
+void gyroAimDrop();
+bool gyroAimTake(float& yawLeft, float& pitchDown);
+}
+
+extern "C" {
+void pc_aim_gyro_reset(void) { dusk::native::gyroAimDrop(); }
+int pc_aim_gyro_turn(int pad, float* yaw, float* pitch) {
+    (void)pad;
+    float yawLeft = 0.0f, pitchDown = 0.0f;
+    const bool moved = dusk::native::gyroAimTake(yawLeft, pitchDown);
+    *yaw = *pitch = 0.0f;
+    if (!moved || !settings::now.gyro) return 0;
+    constexpr float degreesPerRadian = 57.2957795f;
+    const float gain = float(settings::now.gyroSpeed) / 100.0f * (settings::now.gyroInvert ? -1.0f : 1.0f);
+    *yaw = yawLeft * degreesPerRadian * gain;
+    *pitch = -pitchDown * degreesPerRadian * gain;
+    return *yaw != 0.0f || *pitch != 0.0f;
+}
 }

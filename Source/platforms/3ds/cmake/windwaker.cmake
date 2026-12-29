@@ -4,7 +4,7 @@ add_library(ww_mtx OBJECT "${ww_mtx}/mtx.c" "${ww_mtx}/mtx44.c" "${ww_mtx}/mtxve
 target_link_libraries(ww_mtx PRIVATE ww_game_flags)
 
 add_library(ww_system OBJECT main.cpp system/card.cpp system/dvd.cpp system/log.cpp system/os_misc.cpp
-    system/os_threads.cpp system/pad_video.cpp system/profile.cpp system/counters.cpp system/samples.cpp system/sound.cpp system/terminal.cpp system/touch_art.S system/training.cpp system/chip.S)
+    system/os_threads.cpp system/pad_video.cpp system/profile.cpp system/counters.cpp system/samples.cpp system/sound.cpp system/gyro_aim_ctru.cpp system/terminal.cpp system/touch_art.S system/training.cpp system/chip.S)
 set_source_files_properties(system/chip.S PROPERTIES
     COMPILE_OPTIONS "-I${CMAKE_CURRENT_SOURCE_DIR}/sound" OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sound/game.cdc")
 target_include_directories(ww_system PRIVATE "${DEVKITPRO}/libctru/include" "${WW_SOURCE}/port/include"

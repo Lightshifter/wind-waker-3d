@@ -14,6 +14,11 @@
 #include "render/render.hpp"
 #include "system/terminal.hpp"
 
+namespace dusk::native {
+void gyroAimStart(bool enabled);
+void gyroAimScan(bool gameOwnsPad);
+}
+
 #include <3ds.h>
 #include <sys/iosupport.h>
 #include <sys/stat.h>
@@ -126,6 +131,7 @@ bool silentTest() { return gSilentTest; }
 void turn() {
     if (!aptMainLoop()) leave(0);
     hidScanInput();
+    dusk::native::gyroAimScan(true);
     if (terminal::turn()) leave(0);
 }
 void finishLcd() { terminal::finishLcd(); }
@@ -476,6 +482,7 @@ int main() {
     }
     if (!testCard || plan.find("\n# defaults\n") == std::string::npos)
         settings::load((std::string(kFolder) + "/settings.txt").c_str());
+    dusk::native::gyroAimStart(true); // The sensors always run; the Options switch decides whether aiming uses them
 #ifdef WW_HD_LIGHT
 #ifdef WW_HD_TINTS
     hd::provide(hd_light, hd_tints);

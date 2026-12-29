@@ -584,9 +584,9 @@ void chart(const touch::State &s) {
 }
 
 constexpr int valueAt = 229, stepAway = 60;
-int optRowH(int menu) { return optionCount(menu) > 4 ? 23 : 27; }
-int optPitch(int menu) { return optionCount(menu) > 4 ? 25 : 30; }
-int optRowY(int menu, int line) { return (optionCount(menu) > 4 ? 63 : 66) + line * optPitch(menu); }
+int optRowH(int menu) { return optionCount(menu) > 5 ? 19 : optionCount(menu) > 4 ? 23 : 27; }
+int optPitch(int menu) { return optionCount(menu) > 5 ? 20 : optionCount(menu) > 4 ? 25 : 30; }
+int optRowY(int menu, int line) { return (optionCount(menu) > 5 ? 63 : optionCount(menu) > 4 ? 63 : 66) + line * optPitch(menu); }
 int optRowOf(int menu, int y) {
     const int top = optionCount(menu) > 4 ? 63 : 66;
     const int pitch = optPitch(menu);
@@ -775,7 +775,9 @@ void tap(int x, int y) {
                 savePicture();
                 tip(std::strstr(gNotice, "Saved:") ? "Screenshot saved" : "Screenshot failed");
             } else if ((ui.menu == Graphics && x < 155) || (ui.menu != Graphics && x >= 100 && x < 220))
-                ui.menu = Home, ui.until = 0;
+                ui.menu = ui.menu == Gyro ? Controls : Home, ui.until = 0;
+        } else if (const int line = optRowOf(ui.menu, y); line >= 0 && ui.menu == Controls && line == 5) {
+            ui.menu = Gyro, ui.until = 0;
         } else if (const int line = optRowOf(ui.menu, y); line >= 0 && x >= 156) {
             const bool bar = option(ui, ui.menu, line).level >= 0 && std::abs(x - valueAt) <= 46;
             const int level = std::clamp((x - valueAt + 44) * settings::kFull + 44, 0, settings::kFull * 88) / 88;

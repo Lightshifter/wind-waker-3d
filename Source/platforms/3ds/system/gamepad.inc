@@ -591,7 +591,9 @@ void tap(int x, int y) {
                 savePicture();
                 tip(std::strstr(gNotice, "Saved:") ? "Screenshot saved" : "Screenshot failed");
             } else if (ui.menu == Graphics || (x >= 98 && x < 222))
-                ui.menu = Home, ui.until = 0;
+                ui.menu = ui.menu == Gyro ? Controls : Home, ui.until = 0;
+        } else if (const int line = lineOf(ui.menu, y); line >= 0 && ui.menu == Controls && line == 5) {
+            ui.menu = Gyro, ui.until = 0;
         } else if (const int line = lineOf(ui.menu, y); line >= 0 && x >= 150) {
             // On a bar the place counts, beside it and on a word the side.
             const int half = regions[MeterOn].w / 2;
