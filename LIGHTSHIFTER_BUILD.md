@@ -1,6 +1,5 @@
 # Wind Waker 3D – Lightshifter Fork ver 1.1 (unofficial)
 
-![Wind Waker 3D, Lightshifter Fork](lightshifter/banner.png)
 
 This is an unofficial fan modification by Lightshifter of [EstebanPdN's Wind Waker 3D port](https://github.com/EstebanPdN/wind-waker-3d). All credit for the original port goes to EstebanPdN ([GitHub](https://github.com/EstebanPdN/wind-waker-3d), [X](https://x.com/estebanpdn_)).
 
