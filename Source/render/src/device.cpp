@@ -362,6 +362,10 @@ bool start(void (*report)(const char*)) {
     static_assert(kCopies == 3 && kCopyBytes[1] + kCopyBytes[2] == kSunSize * kSunSize * 4);
     if (!(gCopy[1] = vramMemAlign(kCopyBytes[1] + kCopyBytes[2], 128))) return false;
     gCopy[2] = static_cast<u8*>(gCopy[1]) + kCopyBytes[1];
+    std::memset(gCopy[0], 0, kCopyBytes[0]);
+    std::memset(gCopy[1], 0, kCopyBytes[1] + kCopyBytes[2]);
+    flush(gCopy[0], kCopyBytes[0]);
+    flush(gCopy[1], kCopyBytes[1] + kCopyBytes[2]);
     for (void*& p : gLcd)
         if (!(p = linearMemAlign(kLcdBytes, 128))) return false;
     gHasStereo = true;

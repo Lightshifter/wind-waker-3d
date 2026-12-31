@@ -1,5 +1,6 @@
 #include "port/film.hpp"
 
+#include "port/picture.hpp"
 #include "render/hand.hpp"
 
 #include <cmath>
@@ -329,8 +330,11 @@ void draw(const Picture& picture) {
     static constexpr render::Matrix kRed{{{1, 0, 0, float(2 * kWidth) / 1024}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
     static constexpr float kUnit[4][4]{{2, 0, 0, -1}, {0, -2, 0, 1}, {0, 0, 0, -0.5f}, {0, 0, 0, 1}};
     static constexpr auto weight = [](double share) { return std::int16_t((1 + share) / 2 * 255 + 0.5); };
-    render::viewport(40, 0, kWidth, kHeight);
-    render::scissor(40, 0, kWidth, kHeight);
+    const bool wide = picture::shape() == picture::Shape::Wide;
+    const float vpX = wide ? 0.f : 40.f;
+    const float vpW = wide ? 400.f : float(kWidth);
+    render::viewport(vpX, 0, vpW, float(kHeight));
+    render::scissor(int(vpX), 0, int(vpW), int(kHeight));
     render::flat(kUnit);
     render::Surface s = render::hand::surface(kLook, render::hand::pixels(render::hand::Opaque, render::hand::NoDepth));
     for (auto& image : s.image) image = &picture.image;

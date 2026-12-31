@@ -1702,6 +1702,8 @@ void Painter::measured(const Surface& s, const Pose& pose, unsigned joint, const
         if (!unit.rows) continue;
         const bool world = s.worldTextures >> unit.from & 1;
         const auto& t = s.texture[unit.from] ? s.texture[unit.from]->m : kUnit.m;
+        const Image* img = s.image[unit.from];
+        const Cover* cover = img && (img->flags & ImageFrame) ? &covers_[img->picture] : nullptr;
         Front spare;
         u8 state = 0;
         const Front* front = pose.bent || (world && !pose.eye) ? nullptr : inFront(pose, joint, spare, state);
@@ -1713,13 +1715,33 @@ void Painter::measured(const Surface& s, const Pose& pose, unsigned joint, const
             else if (!front) own = inWorld(pose, joint, k), from = &own;
             else if (from = &front->m[k && state & Differs]; world) own = product(moment_[k].back, *from), from = &own;
             const auto& m = from->m;
+            float raw[3][4];
             for (unsigned r = 0; r < unit.rows; ++r) {
-                float* const to = rows[k][r];
-                const float x = t[r][0] * unit.size[r], y = t[r][1] * unit.size[r], z = t[r][2] * unit.size[r];
+                float* const to = cover ? raw[r] : rows[k][r];
+                const float sz = cover ? 1.f : unit.size[r];
+                const float x = t[r][0] * sz, y = t[r][1] * sz, z = t[r][2] * sz;
                 for (unsigned c = 0; c < 4; ++c) to[c] = x * m[0][c] + y * m[1][c] + z * m[2][c];
                 if (unit.normal) to[3] = 0;
                 else if (!pose.bent) to[3] += to[0] * origin[0] + to[1] * origin[1] + to[2] * origin[2];
-                to[3] += t[r][3] * unit.size[r];
+                to[3] += t[r][3] * sz;
+            }
+            if (cover) {
+                // Map GC framebuffer UVs (s, t) into the 90-degree rotated 3DS copy texture:
+                // u = u0 + u1 * t, v = v0 + v1 * s (with projective Q preserved when unit.rows == 3).
+                if (unit.rows == 3) {
+                    for (unsigned c = 0; c < 4; ++c) {
+                        rows[k][0][c] = cover->u1 * raw[1][c] + cover->u0 * raw[2][c];
+                        rows[k][1][c] = cover->v1 * raw[0][c] + cover->v0 * raw[2][c];
+                        rows[k][2][c] = raw[2][c];
+                    }
+                } else {
+                    for (unsigned c = 0; c < 4; ++c) {
+                        rows[k][0][c] = cover->u1 * raw[1][c];
+                        rows[k][1][c] = cover->v1 * raw[0][c];
+                    }
+                    rows[k][0][3] += cover->u0;
+                    rows[k][1][3] += cover->v0;
+                }
             }
         }
         uniforms(R_Texture + 3 * u, unit.rows, rows[0], moments_ == 2 ? rows[1] : nullptr);
