@@ -13,6 +13,8 @@ This build is for **New Nintendo 3DS only**. It is built for the New Nintendo 3D
 
 **Unofficial release. Use at your own risk.** Back up your saves before installing.
 
+> **Back up with Zelda Save Vault:** please use my [Zelda Save Vault](https://github.com/Lightshifter/3ds-zelda-save-vault) app to back up your Wind Waker saves before installing or updating. It finds the saves in `sdmc:/3ds/WindWaker/` automatically and keeps backups in `sdmc:/3ds/ZeldaSaveVault/`, so you can restore them in a couple of taps. Install it in FBI › Remote Install › Install from URL with `https://github.com/Lightshifter/3ds-zelda-save-vault/releases/download/v1.0/Lightshifter-Zelda-Save-Vault-v1.0.cia`, or grab it from the [Save Vault release page](https://github.com/Lightshifter/3ds-zelda-save-vault/releases/tag/v1.0). Close the game before backing up or restoring.
+
 ## Added features
 
 - Stereoscopic 3D
@@ -40,6 +42,6 @@ On your New 3DS, open **FBI**, go to **Remote Install**, choose **Scan QR Code**
 
 1. Install `WindWaker3D-Lightshifter-v1.1-USA.cia` with **FBI**.
 2. Copy your converted game data to `/3ds/WindWaker/data.waker`.
-3. Saves are stored in `sdmc:/3ds/WindWaker/USA/Card A/`.
+3. Saves are stored in `sdmc:/3ds/WindWaker/USA/Card A/`. Back them up with [Zelda Save Vault](https://github.com/Lightshifter/3ds-zelda-save-vault).
 
 See the [ver 1.1 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.1) to download the CIA.

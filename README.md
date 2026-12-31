@@ -5,6 +5,8 @@
 > **Quick install (ver 1.1 — Molgera sand floor fixed in ver 1.1):** on your New 3DS open FBI › Remote Install › Scan QR Code and scan this:
 >
 > <img src="lightshifter/qr-fbi-cia.png" width="200" alt="FBI QR code for Wind Waker 3D Lightshifter v1.1">
+>
+> **Use at your own risk. Back up your saves first.** Please use my [Zelda Save Vault](https://github.com/Lightshifter/3ds-zelda-save-vault) app to back up and restore your Wind Waker saves.
 
 <p align="center">
   <a href="#project-status">Status</a> ·
@@ -48,7 +50,7 @@ for the region-specific builds and the single game data file.
 - Equip items, check charts and change settings on the touch screen.
 - The lower screen shows the prologue engraving during file selection and name entry.
 - Press START twice during a supported cutscene to skip with a fade. Interactive choices still require input.
-- Transfer a matching regional GCI save between the port and Dolphin. Back up your card before replacing a file.
+- Transfer a matching regional GCI save between the port and Dolphin. Back up your card before replacing a file (for example with [Zelda Save Vault](https://github.com/Lightshifter/3ds-zelda-save-vault)).
 
 See the [console guide](Documentation/technical/console.md) for controls, save locations and diagnostics.
 
