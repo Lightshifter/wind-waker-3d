@@ -6,6 +6,8 @@ This is an unofficial fan modification by Lightshifter of [EstebanPdN's Wind Wak
 
 This project is not affiliated with Nintendo. Neither this repository nor the CIA contains game data. Players need their own legally dumped US GameCube copy of The Wind Waker (GZLE01), converted to `/3ds/WindWaker/data.waker` on the SD card. This build is for the US version only.
 
+**Mod support:** Also works with the extended story mod *Wind Waker Rewritten (ver. 1.0)*. Apply the mod to your own US (GZLE01) game, then convert it to `data.waker` as usual. The mod is not included here.
+
 This build is for **New Nintendo 3DS only**. It has been tested only on a New Nintendo 3DS XL.
 
 **This is a test build. Use at your own risk.** Back up your saves before installing.
