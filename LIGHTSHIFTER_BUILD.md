@@ -1,4 +1,4 @@
-# Wind Waker 3D – Lightshifter Fork ver 1.1 (unofficial)
+# Wind Waker 3D – Lightshifter Fork ver 1.2 (unofficial)
 
 
 This is an unofficial fan modification by Lightshifter of [EstebanPdN's Wind Waker 3D port](https://github.com/EstebanPdN/wind-waker-3d). All credit for the original port goes to EstebanPdN ([GitHub](https://github.com/EstebanPdN/wind-waker-3d), [X](https://x.com/estebanpdn_)).
@@ -29,6 +29,7 @@ This build is for **New Nintendo 3DS only**. It is built for the New Nintendo 3D
 ## Changelog
 
 - **ver 1.1:** Fixes the missing sand floor in the Molgera boss fight in the Wind Temple (Fixed in ver 1.1).
+- **ver 1.2:** Fixes the static and distorted characters in the ending bubble cutscene, and makes the ending and credits fill the full top screen (Fixed in ver 1.2).
 
 ## Quick install with a QR code
 
@@ -40,8 +41,8 @@ On your New 3DS, open **FBI**, go to **Remote Install**, choose **Scan QR Code**
 
 ## Installation
 
-1. Install `WindWaker3D-Lightshifter-v1.1-USA.cia` with **FBI**.
+1. Install `WindWaker3D-Lightshifter-v1.2-USA.cia` with **FBI**.
 2. Copy your converted game data to `/3ds/WindWaker/data.waker`.
 3. Saves are stored in `sdmc:/3ds/WindWaker/USA/Card A/`. Back them up with [Zelda Save Vault](https://github.com/Lightshifter/3ds-zelda-save-vault).
 
-See the [ver 1.1 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.1) to download the CIA.
+See the [ver 1.2 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.2) to download the CIA.
