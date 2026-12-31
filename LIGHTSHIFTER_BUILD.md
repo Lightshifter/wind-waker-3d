@@ -1,4 +1,6 @@
-# Wind Waker 3D – Lightshifter test build 1 (unofficial)
+# Wind Waker 3D – Lightshifter Fork ver 1.0 (unofficial)
+
+![Wind Waker 3D, Lightshifter Fork](lightshifter/banner.png)
 
 This is an unofficial fan modification by Lightshifter of [EstebanPdN's Wind Waker 3D port](https://github.com/EstebanPdN/wind-waker-3d). All credit for the original port goes to EstebanPdN ([GitHub](https://github.com/EstebanPdN/wind-waker-3d), [X](https://x.com/estebanpdn_)).
 
@@ -10,7 +12,7 @@ This project is not affiliated with Nintendo. Neither this repository nor the CI
 
 This build is for **New Nintendo 3DS only**. It has been tested only on a New Nintendo 3DS XL.
 
-**This is a test build. Use at your own risk.** Back up your saves before installing.
+**Unofficial release. Use at your own risk.** Back up your saves before installing.
 
 ## Added features
 
@@ -25,12 +27,20 @@ This build is for **New Nintendo 3DS only**. It has been tested only on a New Ni
 
 ## Known issue
 
-- The sand floor is missing during the Molgera boss fight in the Wind Temple.
+- The sand floor is missing during the Molgera boss fight in the Wind Temple. **A fix is coming in the next patch, ver 1.1, due within about 48 hours.**
+
+## Quick install with a QR code
+
+| Install on 3DS (FBI) | Open the release page on a phone |
+|:---:|:---:|
+| <img src="lightshifter/qr-fbi-cia.png" width="260" alt="FBI QR code"> | <img src="lightshifter/qr-release-page.png" width="260" alt="Release page QR code"> |
+
+On your New 3DS, open **FBI**, go to **Remote Install**, choose **Scan QR Code**, and point the camera at the left code.
 
 ## Installation
 
-1. Install `WindWaker3D-Lightshifter-test1-USA.cia` with **FBI**.
+1. Install `WindWaker3D-Lightshifter-v1.0-USA.cia` with **FBI**.
 2. Copy your converted game data to `/3ds/WindWaker/data.waker`.
 3. Saves are stored in `sdmc:/3ds/WindWaker/USA/Card A/`.
 
-See the [test release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/lightshifter-test-1) to download the CIA.
+See the [ver 1.0 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.0) to download the CIA.

@@ -1,6 +1,10 @@
 <h1 align="center">Wind Waker 3D</h1>
 
-> **Unofficial Lightshifter modification.** This fork adds features to [EstebanPdN's Wind Waker 3D port](https://github.com/EstebanPdN/wind-waker-3d). See [LIGHTSHIFTER_BUILD.md](LIGHTSHIFTER_BUILD.md) for the test build, credits, and installation instructions. The rest of this README is from the original project.
+> **Unofficial Lightshifter modification.** This fork adds features to [EstebanPdN's Wind Waker 3D port](https://github.com/EstebanPdN/wind-waker-3d). See [LIGHTSHIFTER_BUILD.md](LIGHTSHIFTER_BUILD.md) for the ver 1.0 release, credits, and installation instructions. The rest of this README is from the original project.
+>
+> **Quick install:** on your New 3DS open FBI › Remote Install › Scan QR Code and scan this:
+>
+> <img src="lightshifter/qr-fbi-cia.png" width="200" alt="FBI QR code for Wind Waker 3D Lightshifter v1.0">
 
 <p align="center">
   <a href="#project-status">Status</a> ·
