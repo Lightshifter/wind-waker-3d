@@ -1,4 +1,4 @@
-# Wind Waker 3D – Lightshifter Fork ver 1.0 (unofficial)
+# Wind Waker 3D – Lightshifter Fork ver 1.1 (unofficial)
 
 ![Wind Waker 3D, Lightshifter Fork](lightshifter/banner.png)
 
@@ -10,7 +10,7 @@ This project is not affiliated with Nintendo. Neither this repository nor the CI
 
 **Works with both:** the original US storyline and the extended story mod *Wind Waker Rewritten (ver. 1.0)*. For Rewritten, apply the mod to your own US (GZLE01) game first, then convert it to `data.waker` as usual. The mod is not included here.
 
-This build is for **New Nintendo 3DS only**. It has been tested only on a New Nintendo 3DS XL.
+This build is for **New Nintendo 3DS only**. It is built for the New Nintendo 3DS / New Nintendo 3DS XL.
 
 **Unofficial release. Use at your own risk.** Back up your saves before installing.
 
@@ -25,9 +25,9 @@ This build is for **New Nintendo 3DS only**. It has been tested only on a New Ni
 - Mirror Shield and Medli gyro control
 - Crash fixes, including Hyrule Castle
 
-## Known issue
+## Changelog
 
-- The sand floor is missing during the Molgera boss fight in the Wind Temple. **A fix is coming in the next patch, ver 1.1, due within about 48 hours.**
+- **ver 1.1:** Fixes the missing sand floor in the Molgera boss fight in the Wind Temple (Fixed in ver 1.1).
 
 ## Quick install with a QR code
 
@@ -39,8 +39,8 @@ On your New 3DS, open **FBI**, go to **Remote Install**, choose **Scan QR Code**
 
 ## Installation
 
-1. Install `WindWaker3D-Lightshifter-v1.0-USA.cia` with **FBI**.
+1. Install `WindWaker3D-Lightshifter-v1.1-USA.cia` with **FBI**.
 2. Copy your converted game data to `/3ds/WindWaker/data.waker`.
 3. Saves are stored in `sdmc:/3ds/WindWaker/USA/Card A/`.
 
-See the [ver 1.0 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.0) to download the CIA.
+See the [ver 1.1 release](https://github.com/Lightshifter/wind-waker-3d/releases/tag/v1.1) to download the CIA.

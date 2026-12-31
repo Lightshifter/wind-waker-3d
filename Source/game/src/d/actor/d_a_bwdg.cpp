@@ -55,7 +55,7 @@ void daBwdg_packet_c::draw() {
         v.color[3] = 255;
     }
     l_net.triangles(index);
-    render::batch(plants::leaves(l_pixels, l_image, mpTevStr, mpTevStr), moving::pose(this, mMtx), corner, index, l_net.indices());
+    render::batch(plants::leaves(l_pixels, l_image, mpTevStr, mpTevStr), moving::pose(this, mMtx), corner, index, l_net.indices(), true);
 }
 
 /* 000001C4-00000260       .text daBwdg_Draw__FP10bwdg_class */
